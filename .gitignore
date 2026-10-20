@@ -1,0 +1,34 @@
+# Local runtime settings can contain personal position, affinity, and preferences.
+/settings.ini
+
+# Python caches and generated test/build output.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/build/
+/dist/
+
+# Local logs, temporary files, and editor/OS metadata.
+*.log
+*.tmp
+*.swp
+*.swo
+.DS_Store
+/.cache/
+/.quickshell/
+
+# Local secrets and credentials, if added during development.
+.env
+.env.*
+!.env.example
+credentials.json
+secrets.json
+*.pem
+*.p12
+*.key
+
+# Local editor backups.
+*.bak
+*.orig

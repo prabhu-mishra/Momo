@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+case "${1:-}" in
+    check|dry-run|uninstall-preview)
+        action="$1"
+        shift
+        if [[ "$action" == uninstall-preview ]]; then
+            exec "$project_root/scripts/momo-installer" --uninstall --dry-run "$@"
+        fi
+        if [[ "$action" == check ]]; then
+            exec "$project_root/scripts/momo-installer" --check "$@"
+        fi
+        exec "$project_root/scripts/momo-installer" --dry-run "$@"
+        ;;
+    install)
+        shift
+        exec "$project_root/scripts/momo-installer" "$@"
+        ;;
+    uninstall)
+        shift
+        exec "$project_root/scripts/momo-installer" --uninstall "$@"
+        ;;
+    *) exec "$project_root/scripts/momo-installer" "$@" ;;
+esac

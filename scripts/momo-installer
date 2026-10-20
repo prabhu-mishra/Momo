@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+backend="$project_root/installer/backend.py"
+manifest="$project_root/installer/dependencies.json"
+dry_run=0
+uninstall=0
+check_only=0
+
+usage() {
+    cat <<'EOF'
+Usage: scripts/momo-installer [--check | --dry-run | --uninstall [--dry-run]]
+
+Install Momo with simple terminal prompts, or preview/confirm its uninstall.
+--check reports dependencies without installation prompts or changes.
+--dry-run never installs packages or writes application files.
+EOF
+}
+
+while (($#)); do
+    case "$1" in
+        --uninstall) uninstall=1 ;;
+        --dry-run) dry_run=1 ;;
+        --check) check_only=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [[ ! -f "$manifest" || ! -f "$backend" ]]; then
+    printf '%s\n' 'The installer manifest or safe file-operation backend is missing.' \
+        'Run this script from a complete Momo project checkout.' >&2
+    exit 1
+fi
+
+if [[ -r /etc/os-release ]]; then
+    # shellcheck source=/etc/os-release
+    . /etc/os-release
+else
+    ID=""
+    ID_LIKE=""
+fi
+ID="${ID:-}"
+ID_LIKE="${ID_LIKE:-}"
+case " ${ID,,} ${ID_LIKE,,} " in
+    *arch*|*omarchy*) ;;
+    *)
+        printf 'Momo’s installer supports Arch-based systems (including Arch and Omarchy). Detected: %s\n' "${PRETTY_NAME:-unknown Linux distribution}" >&2
+        exit 1
+        ;;
+esac
+
+ask_yes_no() {
+    local prompt="$1" default="$2" answer suffix
+    if [[ "$default" == yes ]]; then suffix='[Y/n]'; else suffix='[y/N]'; fi
+    if [[ ! -t 0 ]]; then
+        answer="$default"
+    else
+        read -r -p "$prompt $suffix " answer || answer=""
+        answer="${answer,,}"
+        if [[ -z "$answer" ]]; then answer="$default"; fi
+    fi
+    [[ "$answer" == y || "$answer" == yes ]]
+}
+
+python3_path="$(command -v python3 || true)"
+if [[ -z "$python3_path" || ! -x "$python3_path" ]]; then
+    printf '%s\n' 'Momo’s installer backend needs Python 3.' 'The approved package is: python'
+    if ((check_only)); then
+        printf '%s\n' 'Dependency checks require Python 3; no package request or file change was made.' >&2
+        exit 127
+    fi
+    if ((dry_run)); then
+        printf '%s\n' 'Dry run: no package request or file change was made.'
+        exit 0
+    fi
+    if ! grep -Eq '"package_allowlist"[[:space:]]*:[[:space:]]*\[[^]]*"python"' "$manifest" \
+        || ! sed -n '/"installer_runtime"/,/^[[:space:]]*],/p' "$manifest" | grep -Eq '"arch_package"[[:space:]]*:[[:space:]]*"python"'; then
+        printf '%s\n' 'The manifest does not approve the Python package needed by this backend.' >&2
+        exit 1
+    fi
+    pacman_path="$(command -v pacman || true)"
+    pkexec_path="$(command -v pkexec || true)"
+    if [[ -z "$pacman_path" || ! -x "$pacman_path" || -z "$pkexec_path" || ! -x "$pkexec_path" ]]; then
+        printf '%s\n' 'Python is missing, and pacman/pkexec are needed to install the approved backend dependency.' \
+            'Restore those Arch tools, install python from a trusted source, then retry.' >&2
+        exit 127
+    fi
+    if "$pacman_path" -Q python >/dev/null 2>&1; then
+        printf '%s\n' 'The python package is installed but python3 is unavailable. Repair that package, then retry.' >&2
+        exit 127
+    fi
+    printf '%s\n' 'Missing required package: python'
+    if ! ask_yes_no 'Install missing dependencies?' no; then
+        printf '%s\n' 'Canceled. No system changes were made.'
+        exit 0
+    fi
+    printf '%s\n' 'Requesting administrator authorization for python…'
+    if ! "$pkexec_path" "$pacman_path" -S --needed python; then
+        printf '%s\n' 'Python could not be installed. Check your authorization, network, or configured package cache, then retry.' >&2
+        exit 1
+    fi
+    python3_path="$(command -v python3 || true)"
+    if [[ -z "$python3_path" || ! -x "$python3_path" ]]; then
+        printf '%s\n' 'The package operation finished, but python3 is still unavailable. Momo was not installed.' >&2
+        exit 1
+    fi
+fi
+
+backend_run() {
+    MOMO_INSTALLER_HUMAN_OUTPUT=1 "$python3_path" "$backend" "$@"
+}
+
+load_report() {
+    local raw
+    if ! raw="$("$python3_path" "$backend" check --source "$project_root")"; then
+        printf '%s\n' 'Dependency checks could not complete. No files were changed.' >&2
+        return 1
+    fi
+    report_json="$(printf '%s\n' "$raw" | "$python3_path" -c 'import json,sys; x=json.load(sys.stdin); print(json.dumps(x["report"]))')" || {
+        printf '%s\n' 'The dependency checker returned an invalid report. No files were changed.' >&2
+        return 1
+    }
+}
+
+report_value() {
+    "$python3_path" -c 'import json,sys; x=json.loads(sys.stdin.read()); v=x
+for key in sys.argv[1:]: v=v[key]
+if isinstance(v, bool): print("true" if v else "false")
+elif isinstance(v, list):
+ if v: print("\n".join(str(i) for i in v))
+else: print(v)' "$@" <<<"$report_json"
+}
+
+print_dependency_report() {
+    printf '\n%s\n' 'Dependency status:'
+    printf '%s\n' "$report_json" | "$python3_path" -c '
+import json,sys
+r=json.load(sys.stdin)
+all_runtime=r.get("dependencies",[])
+groups=(("Pet runtime",[x for x in all_runtime if x.get("scope") == "Pet runtime"]),
+        ("Installer runtime",[x for x in all_runtime if x.get("scope") == "Installer runtime"]),
+        ("Optional launcher support",[x for x in all_runtime if x.get("scope") == "Optional launcher support"]),
+        ("Optional integrations",r.get("optionalDependencies",[])),
+        ("Development tools (not installed automatically)",r.get("developmentDependencies",[])),
+        ("External integrations",r.get("externalIntegrations",[])))
+for title, rows in groups:
+    if not rows: continue
+    print(title + ":")
+    for row in rows:
+        if row.get("installed"):
+            status="ready"
+        elif row.get("required"):
+            status="missing required"
+        else:
+            status="optional / unavailable"
+        print("  [{:<20}] {} — {}".format(status, row.get("name", "Dependency"),
+                                               row.get("detected", "Not detected")))
+'
+}
+
+perform_uninstall() {
+    local preview
+    if ! preview="$("$python3_path" "$backend" uninstall --dry-run)"; then
+        printf '%s\n' 'Could not safely prepare the uninstall preview. Nothing was removed.' >&2
+        return 1
+    fi
+    printf '\n%s\n' 'Uninstall preview:'
+    printf '%s\n' "$preview" | "$python3_path" -c '
+import json,sys
+x=json.load(sys.stdin)
+for line in x.get("plan",[]): print("  - " + line)
+'
+    if ((dry_run)); then
+        printf '%s\n' 'Dry run: no process was stopped and no files were changed.'
+        return 0
+    fi
+    if ! ask_yes_no 'Remove these Momo-managed files and entries?' no; then
+        printf '%s\n' 'Canceled. Nothing was removed.'
+        return 0
+    fi
+    printf '%s\n' 'Checking for a running installed Momo instance…'
+    if backend_run uninstall; then
+        printf '\n%s\n' 'Momo was uninstalled. User settings and affinity data were preserved.'
+    else
+        printf '%s\n' 'Uninstall stopped safely. Review the message above; no broad process or file cleanup was attempted.' >&2
+        return 1
+    fi
+}
+
+check_dependencies() {
+    local -a packages=()
+    if ! load_report; then return 1; fi
+    print_dependency_report
+    mapfile -t packages < <(report_value missingRequiredPackages)
+    if ((${#packages[@]})); then
+        printf '\n%s\n' 'Missing required packages:'
+        printf '  - %s\n' "${packages[@]}"
+        return 1
+    fi
+    printf '\n%s\n' 'All required dependencies are ready; no package operation was started.'
+}
+
+install_momo() {
+    local missing_launcher missing_unrepairable
+    local launcher_default=yes desktop_default=yes autostart_default=no
+    local install_launcher=1 install_desktop=1 install_autostart=0
+    local pkexec_path pacman_path package
+    local -a packages=() install_args=()
+
+    printf '%s\n' 'Momo installer' 'This installs Momo’s pet files in your user data directory.' \
+        'Settings remain in your configuration directory; the source checkout is not modified.'
+
+    if ! load_report; then return 1; fi
+    if [[ "$(report_value sourceValid)" != true ]]; then
+        printf '%s\n' 'This source checkout is incomplete; no files were changed.' >&2
+        return 1
+    fi
+    print_dependency_report
+
+    if [[ "$(report_value installedLauncher)" == true ]]; then launcher_default=yes; fi
+    if ask_yes_no 'Create or update the user-local launcher?' "$launcher_default"; then
+        install_launcher=1
+    else
+        install_launcher=0
+    fi
+    if ask_yes_no 'Create or update the applications menu shortcut?' "$desktop_default"; then
+        install_desktop=1
+    else
+        install_desktop=0
+    fi
+    if [[ "$(report_value autostartEnabled)" == true ]]; then autostart_default=yes; fi
+    if ask_yes_no 'Start Momo automatically when you log in?' "$autostart_default"; then
+        install_autostart=1
+    else
+        install_autostart=0
+    fi
+
+    mapfile -t packages < <(report_value missingRequiredPackages)
+    if ((install_launcher)); then
+        missing_launcher="$(report_value missingLauncherPackages)"
+        if [[ -n "$missing_launcher" ]]; then
+            while IFS= read -r package; do
+                [[ -n "$package" ]] && packages+=("$package")
+            done <<<"$missing_launcher"
+        fi
+    fi
+    if ((${#packages[@]})); then mapfile -t packages < <(printf '%s\n' "${packages[@]}" | LC_ALL=C sort -u); fi
+    missing_unrepairable="$(printf '%s\n' "$report_json" | "$python3_path" -c '
+import json,sys
+r=json.load(sys.stdin)
+rows=r.get("unrepairableDependencies",[])
+if sys.argv[1] == "1": rows += r.get("unrepairableLauncherDependencies",[])
+for row in rows: print("{}: {}".format(row["name"],row["detected"]))
+' "$install_launcher")"
+    if [[ -n "$missing_unrepairable" ]]; then
+        printf '\n%s\n' 'Some installed packages do not provide required files or modules:' >&2
+        printf '  - %s\n' "$missing_unrepairable" >&2
+        printf '%s\n' 'Repair the listed Arch package, then rerun this installer. Momo was not installed.' >&2
+        return 1
+    fi
+
+    if ((${#packages[@]})); then
+        printf '\n%s\n' 'Missing required packages to request:'
+        printf '  - %s\n' "${packages[@]}"
+        if ((dry_run)); then
+            printf '%s\n' 'Dry run: packages will not be installed and no files will be written.'
+            return 0
+        fi
+        pkexec_path="$(command -v pkexec || true)"
+        pacman_path="$(command -v pacman || true)"
+        if [[ -z "$pkexec_path" || ! -x "$pkexec_path" || -z "$pacman_path" || ! -x "$pacman_path" ]]; then
+            printf '%s\n' 'Installing missing packages requires the standard pkexec and pacman tools.' \
+                'No package request was started. Restore those tools, then retry.' >&2
+            return 1
+        fi
+        if ! ask_yes_no 'Install missing dependencies?' no; then
+            printf '%s\n' 'Canceled. No package or application changes were made.'
+            return 0
+        fi
+        printf '%s\n' 'Requesting administrator authorization for only the approved missing packages…'
+        if ((install_launcher)); then
+            backend_run install-packages --source "$project_root" --include-launcher-support --confirmed || return 1
+        else
+            backend_run install-packages --source "$project_root" --confirmed || return 1
+        fi
+    elif ((dry_run)); then
+        printf '\n%s\n' 'All required dependencies are ready; no package operation is needed.'
+    else
+        printf '\n%s\n' 'All required dependencies are ready; no package operation is needed.'
+    fi
+
+    # The package operation can change package state. Recheck before asking to
+    # write application files, so installation never follows an unverified result.
+    if ! load_report; then return 1; fi
+    mapfile -t packages < <(report_value missingRequiredPackages)
+    if ((install_launcher)); then
+        missing_launcher="$(report_value missingLauncherPackages)"
+        if [[ -n "$missing_launcher" ]]; then
+            while IFS= read -r package; do [[ -n "$package" ]] && packages+=("$package"); done <<<"$missing_launcher"
+        fi
+    fi
+    if ((${#packages[@]})); then
+        printf '%s\n' 'Dependency verification still finds missing requirements. Momo was not installed; retry after repairing the packages.' >&2
+        return 1
+    fi
+
+    install_args=(install --source "$project_root" --dry-run)
+    if ((!install_launcher)); then install_args+=(--no-launcher); fi
+    if ((!install_desktop)); then install_args+=(--no-desktop); fi
+    if ((install_autostart)); then install_args+=(--autostart); fi
+    printf '\n%s\n' 'Planned installation:'
+    printf '  - Application files: %s\n' "$(report_value destination)"
+    printf '  - Settings: preserve existing data at %s\n' "$(report_value settings)"
+    if ((install_launcher)); then printf '  - User-local launcher: %s\n' "$(report_value launcher)"; fi
+    if ((install_desktop)); then printf '  - Applications menu entry: %s\n' "$(report_value desktopEntry)"; fi
+    if ((install_autostart)); then printf '  - Login autostart: %s\n' "$(report_value autostart)"; else printf '%s\n' '  - Login autostart: disabled'; fi
+    if ((dry_run)); then
+        printf '%s\n' 'Dry run: application files were not written.'
+        backend_run "${install_args[@]}"
+        return $?
+    fi
+
+    if ! ask_yes_no 'Install Momo now?' no; then
+        printf '%s\n' 'Canceled. No Momo application files were changed.'
+        return 0
+    fi
+    printf '%s\n' 'Installing Momo…'
+    install_args=(install --source "$project_root")
+    if ((!install_launcher)); then install_args+=(--no-launcher); fi
+    if ((!install_desktop)); then install_args+=(--no-desktop); fi
+    if ((install_autostart)); then install_args+=(--autostart); fi
+    if ! backend_run "${install_args[@]}"; then return 1; fi
+
+    printf '\n%s\n' 'Momo installed successfully.'
+    if ((install_launcher)); then
+        printf '%s\n' 'Launch it with: momo'
+    else
+        printf 'Launch it with: quickshell --path %q\n' "$(report_value destination)"
+    fi
+    printf 'Application files: %s\n' "$(report_value destination)"
+    printf 'Settings: %s\n' "$(report_value settings)"
+    ((install_autostart)) && printf '%s\n' 'Login autostart: enabled by your selection.' || printf '%s\n' 'Login autostart: disabled.'
+}
+
+report_json=""
+if ((uninstall)); then
+    perform_uninstall
+elif ((check_only)); then
+    check_dependencies
+else
+    install_momo
+fi

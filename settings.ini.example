@@ -1,0 +1,16 @@
+[Momo]
+expression=idle
+petX=32
+petY=32
+reducedMotion=false
+lastSessionTimestampMs=
+affinityPoints=0
+completedHeadpatCount=0
+dialogueSequence=0
+unlockedAffinityMilestones=
+lastAffinityAwardTimestampMs=
+livingPersonalityEnabled=true
+pointerAwarenessEnabled=true
+welcomeBackGreetingsEnabled=true
+personalityDialogueEnabled=true
+musicAwarenessEnabled=true

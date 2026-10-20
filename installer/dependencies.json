@@ -1,0 +1,100 @@
+{
+  "package_allowlist": ["quickshell", "qt6-declarative", "python", "bash"],
+  "pet_runtime": [
+    {
+      "id": "quickshell",
+      "name": "Quickshell 0.3.2+",
+      "purpose": "Runs the Momo desktop pet and its native windows.",
+      "arch_package": "quickshell",
+      "binary": "quickshell"
+    },
+    {
+      "id": "qtquick",
+      "name": "Qt Quick / Qt Quick Window",
+      "purpose": "Renders the pet and its native popups.",
+      "arch_package": "qt6-declarative",
+      "qml_modules": ["QtQuick", "QtQuick.Window"]
+    },
+    {
+      "id": "qtquick-controls",
+      "name": "Qt Quick Controls",
+      "purpose": "Provides Momo's native expression and personality controls.",
+      "arch_package": "qt6-declarative",
+      "qml_modules": ["QtQuick.Controls"]
+    },
+    {
+      "id": "qtcore-settings",
+      "name": "Qt Core Settings",
+      "purpose": "Reads and saves Momo's local INI preferences.",
+      "arch_package": "qt6-declarative",
+      "qml_modules": ["QtCore"]
+    },
+    {
+      "id": "mpris",
+      "name": "Quickshell MPRIS module",
+      "purpose": "Provides the API used by optional Music Awareness; no player is required.",
+      "arch_package": "quickshell",
+      "qml_modules": ["Quickshell.Services.Mpris"]
+    },
+    {
+      "id": "quickshell-io",
+      "name": "Quickshell IPC API",
+      "purpose": "Supports the pet's graceful uninstall shutdown request.",
+      "arch_package": "quickshell",
+      "qml_modules": ["Quickshell.Io"]
+    }
+  ],
+  "installer_runtime": [
+    {
+      "id": "python",
+      "name": "Python 3",
+      "purpose": "Runs the installer's safe file-operation backend.",
+      "arch_package": "python",
+      "binary": "python3"
+    }
+  ],
+  "launcher_support": [
+    {
+      "id": "bash",
+      "name": "Bash",
+      "purpose": "Runs the optional user-local launcher script.",
+      "arch_package": "bash",
+      "binary": "bash"
+    }
+  ],
+  "optional_features": [
+    {
+      "id": "mpris-player",
+      "name": "MPRIS-compatible media player",
+      "purpose": "Optional source of local playback state and track metadata on session D-Bus.",
+      "arch_package": null
+    },
+    {
+      "id": "imagemagick",
+      "name": "ImageMagick",
+      "purpose": "Rebuilds the walk-frame preview with the included preparation script.",
+      "arch_package": "imagemagick"
+    }
+  ],
+  "build_development": [
+    {
+      "id": "qmllint",
+      "name": "QML lint tools",
+      "purpose": "Statically checks QML source during development.",
+      "arch_package": "qt6-declarative"
+    },
+    {
+      "id": "shellcheck",
+      "name": "ShellCheck",
+      "purpose": "Statically checks shell launch and fallback scripts.",
+      "arch_package": "shellcheck"
+    }
+  ],
+  "external_integrations": [
+    {
+      "id": "session-dbus",
+      "name": "User session D-Bus",
+      "purpose": "Carries read-only MPRIS player metadata; no playback commands are sent."
+    }
+  ]
+}
