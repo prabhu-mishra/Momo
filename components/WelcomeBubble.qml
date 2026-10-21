@@ -1,30 +1,34 @@
-import Quickshell
 import QtQuick
 
-// Short, local welcome text. Position is supplied by shell.qml in parent-window
-// coordinates so this popup stays beside Momo on Wayland.
-PopupWindow {
+// Short, local welcome text inside Momo's screen-sized overlay. Its position is
+// supplied by shell.qml in output-local coordinates so it follows Momo without
+// moving a second top-level surface during dragging.
+Item {
     id: bubble
 
     property bool active: false
     property bool reducedMotion: false
     property bool nowPlayingMode: false
+    property bool dialogueMode: false
+    property bool dismissible: false
     property string titleText: "Welcome back! ♡"
     property string subtitleText: "I missed you! Let's hang out~"
     property int placementX: 0
     property int placementY: 0
     property bool tailOnLeft: true
     readonly property int tailExtent: 9
+    readonly property Item dismissHitArea: dismissArea
+
+    signal dismissed()
 
     implicitWidth: 264
     implicitHeight: contentColumn.implicitHeight + 22
-    color: "transparent"
+    width: implicitWidth
+    height: implicitHeight
     visible: active || bubblePanel.opacity > 0
 
-    anchor.rect.x: placementX
-    anchor.rect.y: placementY
-    anchor.rect.width: 1
-    anchor.rect.height: 1
+    x: placementX
+    y: placementY
 
     function setPosition(x, y) {
         placementX = Math.round(x)
@@ -64,11 +68,13 @@ PopupWindow {
         id: contentColumn
         anchors.fill: parent
         anchors.margins: 11
+        anchors.rightMargin: bubble.dismissible ? 29 : 11
         spacing: 4
 
         Text {
             width: parent.width
             text: bubble.titleText
+            visible: !bubble.dialogueMode
             textFormat: Text.PlainText
             color: "#583b36"
             font.pixelSize: bubble.nowPlayingMode ? 13 : 17
@@ -82,9 +88,34 @@ PopupWindow {
             text: bubble.subtitleText
             textFormat: Text.PlainText
             color: "#805e55"
-            font.pixelSize: bubble.nowPlayingMode ? 10 : 12
+            font.pixelSize: bubble.dialogueMode ? 14 : bubble.nowPlayingMode ? 10 : 12
+            font.bold: bubble.dialogueMode
             wrapMode: bubble.nowPlayingMode ? Text.NoWrap : Text.Wrap
             elide: bubble.nowPlayingMode ? Text.ElideRight : Text.ElideNone
+        }
+    }
+
+    Rectangle {
+        visible: bubble.dismissible
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: 6
+        anchors.rightMargin: 7
+        width: 19
+        height: 19
+        radius: 10
+        color: dismissArea.containsMouse ? "#f4d9ca" : "#f9e9df"
+        Text {
+            anchors.centerIn: parent
+            text: "×"
+            color: "#805e55"
+            font.pixelSize: 15
+        }
+        MouseArea {
+            id: dismissArea
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: bubble.dismissed()
         }
     }
 }

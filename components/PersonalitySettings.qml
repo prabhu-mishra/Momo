@@ -1,9 +1,8 @@
-import Quickshell
 import QtQuick
 
-// A small, self-contained settings popup. The shell owns persistence and
-// connects the settingChanged signal to SettingsStore.
-PopupWindow {
+// Inline personality controls used by SettingsWindow. The shell remains the
+// source of truth and persists updates through its existing settings store.
+Item {
     id: panel
 
     property bool livingPersonalityEnabled: true
@@ -11,88 +10,35 @@ PopupWindow {
     property bool welcomeBackGreetingsEnabled: true
     property bool personalityDialogueEnabled: true
     property bool musicAwarenessEnabled: true
+    property bool dailyGreetingsEnabled: true
+    property bool focusNudgesEnabled: false
+    property bool dailySummaryEnabled: false
+    property bool memoryCallbacksEnabled: false
     property bool reducedMotion: false
-    property int placementX: 0
-    property int placementY: 0
 
     signal settingChanged(string key, bool enabled)
-    signal closeRequested()
 
-    implicitWidth: 260
-    implicitHeight: panelColumn.implicitHeight + 20
-    color: "transparent"
-    visible: false
-    grabFocus: true
-
-    anchor.rect.x: placementX
-    anchor.rect.y: placementY
-    anchor.rect.width: 1
-    anchor.rect.height: 1
-
-    function showAt(x, y) {
-        placementX = Math.round(x)
-        placementY = Math.round(y)
-        visible = true
+    function settingEnabled(key) {
+        if (key === "livingPersonalityEnabled") return livingPersonalityEnabled
+        if (key === "pointerAwarenessEnabled") return pointerAwarenessEnabled
+        if (key === "welcomeBackGreetingsEnabled") return welcomeBackGreetingsEnabled
+        if (key === "personalityDialogueEnabled") return personalityDialogueEnabled
+        if (key === "musicAwarenessEnabled") return musicAwarenessEnabled
+        if (key === "dailyGreetingsEnabled") return dailyGreetingsEnabled
+        if (key === "focusNudgesEnabled") return focusNudgesEnabled
+        if (key === "dailySummaryEnabled") return dailySummaryEnabled
+        if (key === "memoryCallbacksEnabled") return memoryCallbacksEnabled
+        return false
     }
 
-    function setPosition(x, y) {
-        placementX = Math.round(x)
-        placementY = Math.round(y)
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: "#fff7f0"
-        radius: 12
-        border.color: "#d9aa99"
-        border.width: 1
-    }
+    implicitHeight: panelColumn.implicitHeight
 
     Column {
         id: panelColumn
-        anchors.fill: parent
-        anchors.margins: 10
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
         spacing: 4
-
-        Item {
-            width: panelColumn.width
-            height: 38
-
-            Column {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 1
-
-                Text {
-                    text: "Personality Settings"
-                    color: "#583b36"
-                    font.pixelSize: 14
-                    font.bold: true
-                }
-
-                Text {
-                    text: "Choose what Momo does on her own"
-                    color: "#806b63"
-                    font.pixelSize: 10
-                }
-            }
-
-            Text {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: "×"
-                color: closeArea.containsMouse ? "#a85f5a" : "#806b63"
-                font.pixelSize: 19
-
-                MouseArea {
-                    id: closeArea
-                    anchors.fill: parent
-                    anchors.margins: -5
-                    hoverEnabled: true
-                    onClicked: panel.closeRequested()
-                }
-            }
-        }
 
         Repeater {
             model: [
@@ -105,21 +51,21 @@ PopupWindow {
                 { key: "personalityDialogueEnabled", title: "Personality Dialogue",
                   detail: "Ordinary reaction and pat lines" },
                 { key: "musicAwarenessEnabled", title: "Music Awareness",
-                  detail: "Notes and now-playing bubble" }
+                  detail: "Notes and now-playing bubble" },
+                { key: "dailyGreetingsEnabled", title: "Daily Greeting",
+                  detail: "A warm hello after time away" },
+                { key: "focusNudgesEnabled", title: "Focus Nudges",
+                  detail: "One gentle task reminder each day" },
+                { key: "dailySummaryEnabled", title: "Daily Summary",
+                  detail: "Show a recap from Momo's menu" },
+                { key: "memoryCallbacksEnabled", title: "Memory Callbacks",
+                  detail: "Occasional callbacks to saved moments" }
             ]
 
             delegate: Item {
                 id: settingRow
                 required property var modelData
-                property bool enabledSetting: modelData.key === "livingPersonalityEnabled"
-                        ? panel.livingPersonalityEnabled
-                        : modelData.key === "pointerAwarenessEnabled"
-                          ? panel.pointerAwarenessEnabled
-                          : modelData.key === "welcomeBackGreetingsEnabled"
-                            ? panel.welcomeBackGreetingsEnabled
-                            : modelData.key === "personalityDialogueEnabled"
-                              ? panel.personalityDialogueEnabled
-                              : panel.musicAwarenessEnabled
+                property bool enabledSetting: panel.settingEnabled(modelData.key)
 
                 width: panelColumn.width
                 height: 48

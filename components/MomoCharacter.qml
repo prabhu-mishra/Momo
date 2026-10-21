@@ -7,9 +7,17 @@ Item {
     height: 320
 
     property string expression: "idle"
+    property real sizeScale: 1.0
     property bool reducedMotion: false
     property int reactionId: 0
     property bool walking: false
+    property bool roamingWalking: false
+    property int walkDirection: 1
+    property real roamingSpeed: 75
+    // Pointer coordinates are local to the moving pet item. The shell supplies
+    // the item's displacement so the drag offset remains in screen-local units.
+    property real dragItemOffsetX: 0
+    property real dragItemOffsetY: 0
     property bool dragging: false
     property bool shuttingDown: false
     property bool musicActive: false
@@ -18,7 +26,12 @@ Item {
     readonly property rect faceBounds: Qt.rect(width * 0.36, height * 0.35,
                                                 width * 0.28, height * 0.18)
     readonly property real visualOffsetY: bob.y
-    readonly property int walkFrameInterval: 120
+    readonly property bool pointerHovered: interactionArea.containsMouse
+    readonly property bool pointerPressed: interactionArea.pressed
+    readonly property Item pointerHitArea: interactionArea
+    readonly property bool walkAnimationActive: walking || roamingWalking
+    readonly property int walkFrameInterval: roamingWalking && roamingSpeed > 0
+            ? Math.round(8500 / roamingSpeed) : 120
     property int walkFrameIndex: 0
     readonly property var expressionImagePaths: ({
         idle: Qt.resolvedUrl("../assets/expressions/idle.png"),
@@ -36,18 +49,32 @@ Item {
     signal clicked()
     signal pointerEntered()
     signal contextRequested(real x, real y)
-    signal dragDelta(real deltaX, real deltaY)
+    signal dragOffsetChanged(real offsetX, real offsetY)
+    signal dragStarted()
+    signal shakeDetected()
+    signal upwardDragReleased()
     signal dragFinished()
 
-    // A small scale change gives happy reactions a soft transition. The Canvas
-    // remains in a fixed layout, so this does not change the window's size.
-    scale: expression === "happy" || expression === "headpat" ? 1.025 : 1.0
-    Behavior on scale {
+    // The existing 270x320 drawing and hit-test geometry stays fixed. Scaling
+    // around the feet keeps the character grounded as its window resizes.
+    transformOrigin: Item.Bottom
+    scale: sizeScale
+    property real reactionScale: 1.0
+    Behavior on reactionScale {
         NumberAnimation {
             duration: character.reducedMotion ? 0 : 180
             easing.type: Easing.OutCubic
         }
     }
+    transform: Scale {
+        origin.x: character.width / 2
+        origin.y: character.height / 2
+        xScale: character.reactionScale
+        yScale: character.reactionScale
+    }
+
+    Component.onCompleted:
+        reactionScale = expression === "happy" || expression === "headpat" ? 1.025 : 1.0
 
     Item {
         id: bob
@@ -66,7 +93,7 @@ Item {
         ParallelAnimation {
             id: idleMotion
             loops: Animation.Infinite
-            running: !character.walking && !character.dragging
+            running: !character.walkAnimationActive && !character.dragging
                      && !character.reducedMotion
                      && (character.expression === "idle"
                          || character.expression === "blink")
@@ -115,7 +142,7 @@ Item {
         SequentialAnimation {
             id: happyBounce
             loops: 4
-            running: !character.walking && !character.dragging
+            running: !character.walkAnimationActive && !character.dragging
                      && !character.reducedMotion
                      && (character.expression === "happy" || character.expression === "headpat")
             onStopped: bob.y = 0
@@ -167,7 +194,7 @@ Item {
 
             SequentialAnimation {
                 running: character.musicActive && !character.reducedMotion
-                         && !character.walking && !character.dragging
+                         && !character.walkAnimationActive && !character.dragging
                          && !character.shuttingDown
                 loops: Animation.Infinite
                 onStopped: {
@@ -213,7 +240,7 @@ Item {
     }
 
     onReactionIdChanged: {
-        if (!walking && !reducedMotion
+        if (!walkAnimationActive && !reducedMotion
                 && (expression === "happy" || expression === "headpat"))
             happyBounce.restart()
     }
@@ -521,9 +548,10 @@ Item {
         anchors.horizontalCenter: bob.horizontalCenter
         anchors.bottom: bob.bottom
         anchors.bottomMargin: 4
-        visible: character.walking && !character.reducedMotion
+        visible: character.walkAnimationActive && !character.reducedMotion
         source: Qt.resolvedUrl("../assets/walk/frames/frame_"
                                + ("0" + character.walkFrameIndex).slice(-2) + ".png")
+        mirror: character.walkDirection < 0
         fillMode: Image.PreserveAspectFit
         horizontalAlignment: Image.AlignHCenter
         verticalAlignment: Image.AlignBottom
@@ -536,7 +564,7 @@ Item {
     Item {
         id: sleepEffect
         anchors.fill: character
-        visible: character.expression === "sleepy" && !character.walking
+        visible: character.expression === "sleepy" && !character.walkAnimationActive
                  && !character.dragging && !character.shuttingDown
 
         Repeater {
@@ -611,12 +639,12 @@ Item {
         id: walkFrameTimer
         interval: character.walkFrameInterval
         repeat: true
-        running: character.walking && !character.reducedMotion
+        running: character.walkAnimationActive && !character.reducedMotion
         onTriggered: character.walkFrameIndex = (character.walkFrameIndex + 1) % 8
     }
 
-    onWalkingChanged: {
-        if (!walking)
+    onWalkAnimationActiveChanged: {
+        if (!walkAnimationActive)
             walkFrameIndex = 0
     }
 
@@ -638,11 +666,81 @@ Item {
         height: 276
 
         property int pressedButton: Qt.NoButton
-        property real pressGlobalX: 0
-        property real pressGlobalY: 0
-        property real lastGlobalX: 0
-        property real lastGlobalY: 0
+        property real pressItemX: 0
+        property real pressItemY: 0
+        property real lastPointerOffsetX: 0
+        property real lastPointerOffsetY: 0
         property bool dragged: false
+        property real dragStartedAtMs: 0
+        property real shakeDistance: 0
+        property int shakeReversals: 0
+        property real lastShakeUnitX: 0
+        property real lastShakeUnitY: 0
+        property real lastShakeDirectionAtMs: 0
+        property bool hasShakeDirection: false
+        property bool shakeDetectedDuringDrag: false
+        property real lastShakeAtMs: 0
+        property var shakeSamples: []
+
+        function resetShakeTracking() {
+            dragStartedAtMs = Date.now()
+            shakeDistance = 0
+            shakeReversals = 0
+            lastShakeUnitX = 0
+            lastShakeUnitY = 0
+            lastShakeDirectionAtMs = 0
+            hasShakeDirection = false
+            shakeDetectedDuringDrag = false
+            shakeSamples = []
+        }
+
+        function trackShakeStep(deltaX, deltaY) {
+            if (!dragged || shakeDetectedDuringDrag)
+                return
+
+            var now = Date.now()
+            var stepLength = Math.hypot(deltaX, deltaY)
+            if (stepLength < 1)
+                return
+
+            var unitX = deltaX / stepLength
+            var unitY = deltaY / stepLength
+            if (hasShakeDirection && now - lastShakeDirectionAtMs > 1200) {
+                hasShakeDirection = false
+                shakeReversals = 0
+            }
+            var reversed = false
+            if (stepLength >= 16) {
+                if (hasShakeDirection
+                        && unitX * lastShakeUnitX + unitY * lastShakeUnitY < -0.35)
+                    reversed = true
+                lastShakeUnitX = unitX
+                lastShakeUnitY = unitY
+                lastShakeDirectionAtMs = now
+                hasShakeDirection = true
+            }
+
+            shakeSamples.push({ time: now, distance: stepLength, reversed: reversed })
+            while (shakeSamples.length > 0 && now - shakeSamples[0].time > 1200)
+                shakeSamples.shift()
+
+            shakeDistance = 0
+            shakeReversals = 0
+            for (var i = 0; i < shakeSamples.length; ++i) {
+                shakeDistance += shakeSamples[i].distance
+                if (shakeSamples[i].reversed)
+                    shakeReversals += 1
+            }
+
+            var elapsed = now - shakeSamples[0].time
+            var speed = elapsed > 0 ? shakeDistance * 1000 / elapsed : 0
+            if (now - lastShakeAtMs >= 10000 && shakeReversals >= 3
+                    && shakeDistance >= 220 && elapsed <= 1200 && speed >= 220) {
+                shakeDetectedDuringDrag = true
+                lastShakeAtMs = now
+                character.shakeDetected()
+            }
+        }
 
         onEntered: character.pointerEntered()
 
@@ -656,11 +754,12 @@ Item {
             pressedButton = mouse.button
             dragged = false
             if (mouse.button === Qt.LeftButton) {
-                var globalPoint = interactionArea.mapToGlobal(mouse.x, mouse.y)
-                pressGlobalX = globalPoint.x
-                pressGlobalY = globalPoint.y
-                lastGlobalX = globalPoint.x
-                lastGlobalY = globalPoint.y
+                resetShakeTracking()
+                var windowPoint = interactionArea.mapToItem(character.parent, mouse.x, mouse.y)
+                pressItemX = windowPoint.x
+                pressItemY = windowPoint.y
+                lastPointerOffsetX = 0
+                lastPointerOffsetY = 0
             }
         }
 
@@ -668,22 +767,29 @@ Item {
             if (pressedButton !== Qt.LeftButton)
                 return
 
-            var globalPoint = interactionArea.mapToGlobal(mouse.x, mouse.y)
-            var globalX = globalPoint.x
-            var globalY = globalPoint.y
-            var totalX = globalX - pressGlobalX
-            var totalY = globalY - pressGlobalY
+            var windowPoint = interactionArea.mapToItem(character.parent, mouse.x, mouse.y)
+            var totalX = windowPoint.x - pressItemX
+            var totalY = windowPoint.y - pressItemY
 
             if (!dragged && Math.hypot(totalX, totalY) > 7) {
                 dragged = true
                 character.dragging = true
-                character.dragDelta(totalX, totalY)
+                character.dragStarted()
+                totalX = windowPoint.x - pressItemX + character.dragItemOffsetX
+                totalY = windowPoint.y - pressItemY + character.dragItemOffsetY
+                trackShakeStep(totalX - lastPointerOffsetX,
+                               totalY - lastPointerOffsetY)
+                character.dragOffsetChanged(totalX, totalY)
             } else if (dragged) {
-                character.dragDelta(globalX - lastGlobalX, globalY - lastGlobalY)
+                totalX += character.dragItemOffsetX
+                totalY += character.dragItemOffsetY
+                trackShakeStep(totalX - lastPointerOffsetX,
+                               totalY - lastPointerOffsetY)
+                character.dragOffsetChanged(totalX, totalY)
             }
 
-            lastGlobalX = globalX
-            lastGlobalY = globalY
+            lastPointerOffsetX = totalX
+            lastPointerOffsetY = totalY
         }
 
         onReleased: function (mouse) {
@@ -697,6 +803,15 @@ Item {
                                            mouse.y + interactionArea.y)
             } else if (mouse.button === Qt.LeftButton && dragged) {
                 character.walking = false
+                var releasePoint = interactionArea.mapToItem(character.parent, mouse.x, mouse.y)
+                var releaseOffsetY = releasePoint.y - pressItemY
+                        + character.dragItemOffsetY
+                character.dragOffsetChanged(releasePoint.x - pressItemX
+                                            + character.dragItemOffsetX,
+                                            releaseOffsetY)
+                if (!shakeDetectedDuringDrag
+                        && releaseOffsetY < -110)
+                    character.upwardDragReleased()
                 character.dragFinished()
             } else if (mouse.button === Qt.LeftButton) {
                 character.walking = false
@@ -706,6 +821,7 @@ Item {
             pressedButton = Qt.NoButton
             dragged = false
             character.dragging = false
+            shakeSamples = []
         }
 
         onCanceled: {
@@ -717,5 +833,8 @@ Item {
         }
     }
 
-    onExpressionChanged: art.requestPaint()
+    onExpressionChanged: {
+        reactionScale = expression === "happy" || expression === "headpat" ? 1.025 : 1.0
+        art.requestPaint()
+    }
 }

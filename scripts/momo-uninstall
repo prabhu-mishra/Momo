@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+installer="$project_root/scripts/momo-installer"
+dry_run=0
+color=0
+
+usage() {
+    cat <<'EOF'
+Usage: ./scripts/momo-uninstall [--dry-run]
+
+Preview or remove the Momo installation using the existing safe uninstall flow.
+--dry-run  Show the installer's exact removal plan without prompting or changes.
+EOF
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) dry_run=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) printf 'Unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+if [[ -t 0 && -t 1 && -t 2 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" ]]; then
+    color=1
+fi
+
+reset=""
+rose=""
+cream=""
+muted=""
+if ((color)); then
+    reset=$'\033[0m'
+    rose=$'\033[1;35m'
+    cream=$'\033[1;33m'
+    muted=$'\033[2;37m'
+fi
+
+cleanup() {
+    if ((color)); then printf '%s' "$reset"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf '\n%s  M O M O  —  Uninstall%s\n' "$rose" "$reset"
+printf '%s  Your little desktop companion%s\n' "$cream" "$reset"
+printf '%s  ─────────────────────────────────────────%s\n' "$muted" "$reset"
+
+if [[ ! -f "$installer" || ! -x "$installer" ]]; then
+    printf 'Cannot find an executable Momo installer at: %s\n' "$installer" >&2
+    printf '%s\n' 'Restore scripts/momo-installer from the project checkout; no changes were made.' >&2
+    exit 1
+fi
+
+printf '\n%s\n' 'The existing installer will identify and remove only:'
+if ((dry_run)); then
+    if "$installer" --uninstall --dry-run; then
+        exit 0
+    else
+        status=$?
+        exit "$status"
+    fi
+fi
+
+printf '%s\n' \
+    '  • Application files recorded in Momo’s install manifest (or known files from an older install).' \
+    '  • Momo launcher, menu, and autostart entries only when their Momo ownership marker is present.' \
+    '  • Unrecognized files in the installed app directory will be kept.' \
+    '  • Settings, tasks, affinity, and the Our Moments journal will be preserved.' \
+    '  • The source project checkout will be left untouched.' \
+    '  • If installed Momo is running, the installer verifies its exact config path and requests its graceful close; it stops safely if that cannot be verified.'
+printf '\n%s\n' 'The installer will now show its exact current removal plan and ask for confirmation.'
+printf '%s\n\n' 'Use --dry-run to review the plan without changes.'
+
+if "$installer" --uninstall; then
+    exit 0
+else
+    status=$?
+    exit "$status"
+fi

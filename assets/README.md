@@ -33,7 +33,7 @@ alpha channel makes those pixels invisible; no color-based deletion was needed.
 Regenerate crops and the preview with:
 
 ```sh
-python3 /home/roronoa/Pets/Momo/scripts/prepare_walk_sprites.py
+python3 scripts/prepare_walk_sprites.py
 ```
 
 The script needs the installed ImageMagick `magick` command. It does not remove

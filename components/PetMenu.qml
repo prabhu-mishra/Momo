@@ -8,6 +8,9 @@ PopupWindow {
 
     property bool reducedMotion: false
     property bool walkPreviewActive: false
+    property bool timerPanelVisible: false
+    property bool roamingEnabled: false
+    property bool dailySummaryEnabled: false
     // These values are bindings to ExpressionController, the live source of truth.
     property int affinityPoints: 0
     property int completedHeadpatCount: 0
@@ -63,7 +66,11 @@ PopupWindow {
 
     signal expressionRequested(string expressionName)
     signal walkPreviewToggleRequested()
-    signal personalitySettingsRequested()
+    signal settingsRequested()
+    signal tasksRequested()
+    signal dailySummaryRequested()
+    signal timerPanelToggleRequested()
+    signal roamingToggleRequested()
     signal reducedMotionToggleRequested()
     signal quitRequested()
 
@@ -196,10 +203,32 @@ PopupWindow {
             color: "#e3c3b7"
         }
         MenuItem {
-            text: "Personality Settings"
+            text: "Settings"
             onClicked: {
                 menu.visible = false
-                menu.personalitySettingsRequested()
+                menu.settingsRequested()
+            }
+        }
+        MenuItem {
+            text: menu.timerPanelVisible ? "Hide Timer" : "Timer"
+            onClicked: {
+                menu.visible = false
+                menu.timerPanelToggleRequested()
+            }
+        }
+        MenuItem {
+            text: "Cozy Tasks"
+            onClicked: {
+                menu.visible = false
+                menu.tasksRequested()
+            }
+        }
+        MenuItem {
+            visible: menu.dailySummaryEnabled
+            text: "Today's Rhythm"
+            onClicked: {
+                menu.visible = false
+                menu.dailySummaryRequested()
             }
         }
         MenuItem {
@@ -217,6 +246,10 @@ PopupWindow {
         MenuItem {
             text: menu.reducedMotion ? "Reduced Motion: On" : "Reduced Motion: Off"
             onClicked: { menu.visible = false; menu.reducedMotionToggleRequested() }
+        }
+        MenuItem {
+            text: menu.roamingEnabled ? "Roaming: On" : "Roaming: Off"
+            onClicked: { menu.visible = false; menu.roamingToggleRequested() }
         }
         MenuItem {
             text: "Quit Momo"
