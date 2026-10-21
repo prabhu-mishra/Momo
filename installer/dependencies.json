@@ -1,5 +1,5 @@
 {
-  "package_allowlist": ["quickshell", "qt6-declarative", "python", "bash"],
+  "package_allowlist": ["quickshell", "qt6-declarative", "qt6-multimedia", "python", "bash"],
   "pet_runtime": [
     {
       "id": "quickshell",
@@ -28,6 +28,13 @@
       "purpose": "Reads and saves Momo's local INI preferences.",
       "arch_package": "qt6-declarative",
       "qml_modules": ["QtCore"]
+    },
+    {
+      "id": "qtmultimedia-sound-effects",
+      "name": "Qt Multimedia SoundEffect",
+      "purpose": "Plays the bundled offline WAV cues through the session audio output.",
+      "arch_package": "qt6-multimedia",
+      "qml_modules": ["QtMultimedia"]
     },
     {
       "id": "mpris",

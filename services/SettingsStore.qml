@@ -39,6 +39,10 @@ QtCore.Settings {
     property int settingsWindowX: -1
     property int settingsWindowY: -1
     property string roamingEnabled: "false"
+    // Sound settings remain string-backed so malformed INI values can fall
+    // back safely without changing any existing user's unrelated settings.
+    property string soundEffectsEnabled: "true"
+    property string soundEffectsVolume: "0.45"
     // Unix epoch milliseconds as a decimal string, stored locally in settings.ini.
     property string lastSessionTimestampMs: ""
     // String-backed counters let the app validate malformed older/manual INI values.
@@ -108,6 +112,12 @@ QtCore.Settings {
         var parsed = Number(value)
         return isFinite(parsed) && parsed >= 30 && parsed <= 140
                 ? Math.round(parsed) : 80
+    }
+
+    function validatedSoundEffectsVolume(value) {
+        var parsed = Number(value)
+        return isFinite(parsed) && parsed >= 0 && parsed <= 1
+                ? Math.round(parsed * 100) / 100 : 0.45
     }
 
     function validatedCount(value, maximum) {

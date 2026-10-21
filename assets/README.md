@@ -1,4 +1,38 @@
-# Character assets
+# Runtime assets
+
+## Sound effects
+
+`sounds/` contains the original short WAV cues used by `services/SoundEffects.qml`:
+
+```text
+headpat.wav         soft, rising sparkle chime for headpats
+pop.wav             tiny rounded pop for deliberate context/menu interaction
+happy.wav           light major-key chime for happy reactions
+pout.wav            gentle descending boop for playful/pout reactions
+welcome.wav         warm rising greeting chime
+goodbye.wav         soft descending farewell chime
+task-complete.wav   short, bright task confirmation
+timer-complete.wav  distinct two-part timer/focus completion cue
+```
+
+These are generated specifically for Momo by `scripts/generate_sound_effects.py`,
+which uses only the Python standard library (`math`, `random`, `struct`, `wave`,
+and `pathlib`). The fixed random seed makes the synthesized pop repeatable. No
+third-party recording, sample, sound pack, or voice is included; the generator
+and WAV files are original project material under the repository's code
+license (`GPL-3.0-only`). No third-party audio attribution is required.
+
+Regenerate the files from the repository root with:
+
+```sh
+python3 scripts/generate_sound_effects.py
+```
+
+The runtime uses Qt Multimedia `SoundEffect` and local WAV paths. The effect
+players are created on first use; if Qt reports an unavailable audio output or
+an asset error, playback is skipped without interrupting Momo.
+
+## Character artwork
 
 `expressions/` contains the canonical PNGs used by
 `components/MomoCharacter.qml`:

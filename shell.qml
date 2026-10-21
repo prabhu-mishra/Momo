@@ -31,6 +31,10 @@ ShellRoot {
     property real walkingSpeed: settingsStore.validatedWalkingSpeed(settingsStore.walkingSpeed)
     property bool roamingEnabled: settingsStore.validatedBoolean(
                                       settingsStore.roamingEnabled, false)
+    readonly property bool soundEffectsEnabled: settingsStore.validatedBoolean(
+                settingsStore.soundEffectsEnabled, true)
+    readonly property real soundEffectsVolume: settingsStore.validatedSoundEffectsVolume(
+                settingsStore.soundEffectsVolume)
     property real menuAnchorY: 28
     property bool shuttingDown: false
     property bool timerPanelVisible: false
@@ -610,6 +614,7 @@ ShellRoot {
         if (shuttingDown)
             return
 
+        soundEffects.play("goodbye")
         shuttingDown = true
         hideInteractionDialogue()
         petMenu.visible = false
@@ -805,6 +810,12 @@ ShellRoot {
         id: settingsStore
     }
 
+    SoundEffects {
+        id: soundEffects
+        effectsEnabled: root.soundEffectsEnabled
+        effectsVolume: root.soundEffectsVolume
+    }
+
     TaskController {
         id: taskController
         settingsStore: settingsStore
@@ -909,6 +920,7 @@ ShellRoot {
             settingsStore.expression = expressionController.selectedExpression
         }
         function onWelcomeBubbleRequested(title, subtitle) {
+            soundEffects.play("welcome")
             var greetingDate = root.localDateKey
             var useDailyGreeting = settingsStore.validatedBoolean(
                         settingsStore.dailyGreetingsEnabled, true)
@@ -960,6 +972,21 @@ ShellRoot {
             focusNudgeTimer.stop()
             Qt.callLater(root.scheduleFocusNudge)
         }
+        function onPersonalityReactionKindChanged() {
+            if (expressionController.personalityReactionActive
+                    && expressionController.personalityReactionKind === "playful")
+                soundEffects.play("happy")
+        }
+        function onActiveMilestoneExpressionChanged() {
+            if (expressionController.activeMilestone === 0)
+                return
+            if (expressionController.activeMilestoneExpression === "happy")
+                soundEffects.play("happy")
+            else if (expressionController.activeMilestoneExpression === "pout")
+                soundEffects.play("pout")
+            else if (expressionController.activeMilestoneExpression === "headpat")
+                soundEffects.play("headpat")
+        }
     }
 
     Connections {
@@ -989,8 +1016,12 @@ ShellRoot {
 
     Connections {
         target: countdownController
-        function onCompleted() { dialogueController.request("timerComplete") }
+        function onCompleted() {
+            soundEffects.play("timer")
+            dialogueController.request("timerComplete")
+        }
         function onFocusSessionCompleted() {
+            soundEffects.play("timer")
             dialogueController.request("timerComplete")
             root.captureFocusMilestone()
         }
@@ -999,6 +1030,7 @@ ShellRoot {
     Connections {
         target: taskController
         function onTaskCompleted(title) {
+            soundEffects.play("task")
             root.pendingTaskPraise = true
             focusNudgeTimer.stop()
             root.captureTaskMilestone()
@@ -1070,8 +1102,12 @@ ShellRoot {
                 musicActive: root.musicPresentationAllowed
 
                 onPointerEntered: expressionController.handlePointerEntry()
-                onClicked: expressionController.setExpression("headpat")
+                onClicked: {
+                    soundEffects.play("headpat")
+                    expressionController.setExpression("headpat")
+                }
                 onContextRequested: function (x, y) {
+                    soundEffects.play("pop")
                     root.hideInteractionDialogue()
                     expressionController.noteActivity("context menu opened")
                     root.openPetMenu(y)
@@ -1137,6 +1173,14 @@ ShellRoot {
 
             onExpressionRequested: function (expressionName) {
                 momo.walking = false
+                if (expressionName === "headpat")
+                    soundEffects.play("headpat")
+                else if (expressionName === "happy")
+                    soundEffects.play("happy")
+                else if (expressionName === "pout")
+                    soundEffects.play("pout")
+                else
+                    soundEffects.play("pop")
                 expressionController.setExpression(expressionName)
             }
             walkPreviewActive: momo.walking
@@ -1163,6 +1207,8 @@ ShellRoot {
             scaleValue: root.petScale
             walkingSpeed: root.walkingSpeed
             roamingEnabled: root.roamingEnabled
+            soundEffectsEnabled: root.soundEffectsEnabled
+            soundEffectsVolume: root.soundEffectsVolume
             reducedMotion: settingsStore.reducedMotion
             livingPersonalityEnabled: expressionController.livingPersonalityEnabled
             pointerAwarenessEnabled: expressionController.pointerAwarenessEnabled
@@ -1188,6 +1234,12 @@ ShellRoot {
             onScaleValueEdited: function (value) { root.setPetScale(value) }
             onWalkingSpeedEdited: function (value) { root.setWalkingSpeed(value) }
             onRoamingEnabledEdited: function (enabled) { root.roamingEnabled = enabled }
+            onSoundEffectsEnabledEdited: function (enabled) {
+                settingsStore.soundEffectsEnabled = enabled ? "true" : "false"
+            }
+            onSoundEffectsVolumeEdited: function (value) {
+                settingsStore.soundEffectsVolume = String(settingsStore.validatedSoundEffectsVolume(value))
+            }
             onPersonalitySettingChanged: function (key, enabled) {
                 root.savePersonalitySetting(key, enabled)
             }

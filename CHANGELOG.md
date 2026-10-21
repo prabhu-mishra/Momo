@@ -2,6 +2,16 @@
 
 Notable changes included in the first public preview are recorded here.
 
+## Unreleased
+
+### Sound effects
+
+- Added original offline chimes and soft pops for headpats, deliberate expression choices, happy/playful and milestone reactions, welcome-back greetings, graceful goodbye, task completion, countdown completion, and completed focus sessions.
+- Added compact mono WAV effects synthesized from scratch with the included Python standard-library generator; no spoken audio, downloaded sound pack, or runtime network access is used.
+- Added Sound Effects and Volume controls in Settings → General. Effects default to enabled at 45% volume; both settings persist in the existing Momo settings file and take effect live.
+- Added Qt Multimedia module detection and the `qt6-multimedia` package to the installer’s existing explicit allowlist.
+- Documented supported sound events, the settings defaults and persistence, dependency requirements, and the reproducible asset workflow in the README and asset guide.
+
 ## v0.1.0 — First Public Preview
 
 ### Desktop pet and interaction

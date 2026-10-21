@@ -10,6 +10,8 @@ PanelWindow {
     property real scaleValue: 1.0
     property real walkingSpeed: 80
     property bool roamingEnabled: false
+    property bool soundEffectsEnabled: true
+    property real soundEffectsVolume: 0.45
     property bool reducedMotion: false
     property bool livingPersonalityEnabled: true
     property bool pointerAwarenessEnabled: true
@@ -37,6 +39,8 @@ PanelWindow {
     signal scaleValueEdited(real value)
     signal walkingSpeedEdited(real value)
     signal roamingEnabledEdited(bool enabled)
+    signal soundEffectsEnabledEdited(bool enabled)
+    signal soundEffectsVolumeEdited(real value)
     signal personalitySettingChanged(string key, bool enabled)
     signal ourMomentsRequested()
     signal positionCommitted(int x, int y)
@@ -209,14 +213,82 @@ PanelWindow {
                 Rectangle {
                     visible: panel.activeSection === "General"
                     width: bodyColumn.width
-                    height: 102
+                    height: Math.max(220, generalSettingsColumn.implicitHeight + 24)
                     radius: 12
                     color: "#fffdfb"
                     border.color: "#eee1d9"
                     Column {
-                        anchors.fill: parent; anchors.margins: 12; spacing: 6
+                        id: generalSettingsColumn
+                        anchors.fill: parent; anchors.margins: 12; spacing: 8
                         Text { text: "Window behaviour"; color: "#583b36"; font.pixelSize: 13; font.bold: true }
                         Text { width: parent.width; text: "Momo stays above regular windows. Settings open as a small floating panel and do not pause her."; wrapMode: Text.WordWrap; color: "#806b63"; font.pixelSize: 11 }
+
+                        Rectangle { width: parent.width; height: 1; color: "#eee1d9" }
+
+                        Item {
+                            width: parent.width; height: 30
+                            Text { text: "Sound effects"; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; color: "#583b36"; font.pixelSize: 12; font.bold: true }
+                            Switch {
+                                id: soundSwitch
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 48; height: 30
+                                checked: panel.soundEffectsEnabled
+                                Accessible.name: "Sound effects"
+                                onToggled: function (checked) { panel.soundEffectsEnabledEdited(checked) }
+                                indicator: Rectangle {
+                                    x: (soundSwitch.width - width) / 2
+                                    y: (soundSwitch.height - height) / 2
+                                    width: 44; height: 26; radius: height / 2
+                                    color: soundSwitch.checked
+                                           ? (soundSwitch.down ? "#b96f70" : "#cf8c88")
+                                           : (soundSwitch.down ? "#ead4cb" : "#f0e3dc")
+                                    border.color: soundSwitch.visualFocus ? "#80504c" : "#d9b8ad"
+                                    border.width: soundSwitch.visualFocus ? 2 : 1
+                                    Rectangle {
+                                        x: soundSwitch.checked ? parent.width - width - 3 : 3
+                                        y: (parent.height - height) / 2
+                                        width: 20; height: 20; radius: width / 2
+                                        color: "#fffaf7"; border.color: "#d6b8ad"; border.width: 1
+                                        Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                                contentItem: Item { }
+                            }
+                        }
+                        Text { width: parent.width; text: "Tiny offline cues for pats, reactions, tasks, and timers."; wrapMode: Text.WordWrap; color: "#806b63"; font.pixelSize: 10 }
+
+                        Item {
+                            width: parent.width; height: 18
+                            opacity: panel.soundEffectsEnabled ? 1 : 0.55
+                            Text { text: "Volume"; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; color: "#583b36"; font.pixelSize: 11; font.bold: true }
+                            Text { text: Math.round(panel.soundEffectsVolume * 100) + "%"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; color: "#a36568"; font.pixelSize: 11; font.bold: true }
+                        }
+                        Slider {
+                            id: soundVolumeSlider
+                            width: parent.width
+                            implicitHeight: 28
+                            from: 0; to: 1; stepSize: 0.01
+                            value: panel.soundEffectsVolume
+                            enabled: panel.soundEffectsEnabled
+                            Accessible.name: "Sound effects volume"
+                            onMoved: panel.soundEffectsVolumeEdited(Math.round(value * 100) / 100)
+                            background: Rectangle {
+                                x: soundVolumeSlider.leftPadding + soundVolumeSlider.handle.width / 2
+                                y: soundVolumeSlider.topPadding + soundVolumeSlider.availableHeight / 2 - height / 2
+                                width: Math.max(0, soundVolumeSlider.availableWidth - soundVolumeSlider.handle.width)
+                                height: 6; radius: 3; color: "#eadbd3"
+                                Rectangle { width: soundVolumeSlider.visualPosition * parent.width; height: parent.height; radius: parent.radius; color: "#cf8c88" }
+                            }
+                            handle: Rectangle {
+                                x: soundVolumeSlider.leftPadding + soundVolumeSlider.visualPosition * (soundVolumeSlider.availableWidth - width)
+                                y: soundVolumeSlider.topPadding + soundVolumeSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 18; implicitHeight: 18; radius: width / 2
+                                color: soundVolumeSlider.down ? "#a85f5a" : soundVolumeSlider.hovered ? "#bd7774" : "#fffaf7"
+                                border.color: soundVolumeSlider.visualFocus ? "#80504c" : "#bd7774"
+                                border.width: soundVolumeSlider.visualFocus ? 2 : 1
+                            }
+                        }
                     }
                 }
 
@@ -442,6 +514,8 @@ PanelWindow {
     onScaleValueChanged: if (scaleSlider) scaleSlider.value = scaleValue
     onWalkingSpeedChanged: if (walkingSlider) walkingSlider.value = walkingSpeed
     onRoamingEnabledChanged: if (roamingSwitch) roamingSwitch.checked = roamingEnabled
+    onSoundEffectsEnabledChanged: if (soundSwitch) soundSwitch.checked = soundEffectsEnabled
+    onSoundEffectsVolumeChanged: if (soundVolumeSlider) soundVolumeSlider.value = soundEffectsVolume
 
     Shortcut { sequence: "Escape"; context: Qt.WindowShortcut; onActivated: panel.closeRequested() }
 }

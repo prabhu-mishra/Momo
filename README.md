@@ -1,6 +1,6 @@
 # Momo — a cozy desktop companion
 
-[Momo](https://github.com/Monkey-D-Drag0n/Momo) is an animated desktop pet built with QML and [Quickshell](https://quickshell.org/). She lives on your desktop, reacts to clicks and headpats, and can keep you company with gentle dialogue, tasks, timers, and a local journal.
+[Momo](https://github.com/Monkey-D-Drag0n/Momo) is a cozy, anime-inspired desktop companion built with QML and [Quickshell](https://quickshell.org/). She lives on your desktop, reacts to clicks and headpats, and can keep you company with gentle dialogue, tasks, timers, and a local journal.
 
 <p align="center">
   <img src="docs/images/momo-desktop.png" alt="Momo standing on the desktop beside her flower-and-sword wallpaper" width="100%">
@@ -66,9 +66,10 @@ The desktop image above is the full-screen companion view. The rest of the galle
 ## Features
 
 - **A desktop companion:** expressive character art, click and headpat reactions, a context menu, and a welcome bubble. Drag Momo around the selected screen; the transparent overlay lets desktop clicks pass through outside her interactive area.
+- **Offline sound effects:** original short chimes and soft pops for headpats, deliberate expression choices, happy and playful reactions, welcome-back greetings, graceful goodbye, task completion, and countdown or focus-session completion. Sound Effects are enabled by default at 45% volume; turn them off or adjust volume in Settings → General. Both preferences are saved in the existing settings file and persist across restarts. Audio is bundled locally: there are no voice clips, network requests, or playback loops.
 - **Animation and roaming:** idle and walk animations, a walk preview, optional autonomous roaming, adjustable walking speed, and Reduced Motion.
 - **Personality and dialogue:** optional pointer-aware reactions, daily and welcome-back greetings, dialogue, focus nudges, and music notes or now-playing text. Personality options are grouped in Settings.
-- **Settings Center:** a compact floating window with General, Appearance, Behaviour, and Personality sections. Appearance controls Momo’s scale; Behaviour controls roaming and walking speed. Choose **Our Moments** there to open the journal.
+- **Settings Center:** a compact floating window with General, Appearance, Behaviour, and Personality sections. General includes sound enable/volume controls; Appearance controls Momo’s scale; Behaviour controls roaming and walking speed. Choose **Our Moments** there to open the journal.
 - **Cozy Tasks:** Today, Upcoming, All Tasks, and History views. Tasks can include notes, priorities, and optional due dates and times; active tasks can be completed, edited, reordered, or deleted.
 - **Timers:** Countdown, Stopwatch, and Brake Time focus/break modes, plus a fullscreen timer view. Hiding the timer panel does not stop a running timer.
 - **Our Moments:** a local journal for personal notes and selected task, focus, and affinity milestones. Memory callbacks are optional; turning them off does not remove saved entries.
@@ -78,6 +79,7 @@ The desktop image above is the full-screen companion view. The rest of the galle
 
 - Arch Linux or an Arch-based distribution with `pacman`.
 - Quickshell 0.3.2 or newer and the Qt QML modules provided by Arch’s `qt6-declarative` package.
+- Qt Multimedia’s `QtMultimedia` QML module from `qt6-multimedia` for bundled WAV sound effects. Audio playback uses the session’s available Qt audio output; Momo remains usable if audio is unavailable.
 - Bash and Python 3 for the installer. If Python is missing, the installer can offer the approved Arch package after asking.
 - A Wayland session is expected. The project has been exercised on Arch Linux with Hyprland and Quickshell 0.3.2. Other distributions, compositors, and X11 are not verified.
 
@@ -113,7 +115,7 @@ To run directly from a checkout:
 quickshell --path .
 ```
 
-Right-click Momo to open the menu. It includes expressions, **Settings**, **Cozy Tasks**, **Timer**, roaming and Reduced Motion toggles, and **Quit Momo**. **Today's Rhythm** appears when its summary option is enabled. In Settings, use Appearance for scale, Behaviour for roaming and speed, Personality for reaction and dialogue options, and **Our Moments** to open the journal.
+Right-click Momo to open the menu. It includes expressions, **Settings**, **Cozy Tasks**, **Timer**, roaming and Reduced Motion toggles, and **Quit Momo**. **Today's Rhythm** appears when its summary option is enabled. In Settings, use General for sound effects and volume, Appearance for scale, Behaviour for roaming and speed, Personality for reaction and dialogue options, and **Our Moments** to open the journal.
 
 ## Updating
 
@@ -133,6 +135,7 @@ Settings, character position, tasks, timer state, affinity, and journal entries 
 
 - An installed copy uses `$XDG_CONFIG_HOME/momo/settings.ini` when `XDG_CONFIG_HOME` is set, otherwise `~/.config/momo/settings.ini`.
 - A checkout launched with `quickshell --path .` uses `settings.ini` beside the project. [`settings.ini.example`](settings.ini.example) provides defaults; the local settings file is ignored by Git.
+- Sound Effects enabled state and volume are stored in the same settings file and loaded at startup. The default volume is 45% when the keys are missing or invalid.
 - On first install, the installer copies an existing source settings file when present, or seeds settings from the example. Later upgrades preserve the installed settings.
 - Installer backups are kept under `$XDG_STATE_HOME/momo` (default `~/.local/state/momo`).
 
@@ -157,12 +160,13 @@ If Momo was only run from a checkout and never installed, the uninstaller has no
 - If the installer cannot install a missing package, check that `pacman`, `pkexec`, and a working polkit authentication agent are available. You can install required packages yourself from trusted Arch repositories, then rerun `--check`.
 - If Momo does not appear or a window is misplaced, confirm Quickshell is running in your Wayland session. Layer-window behavior varies by compositor.
 - For QML load errors when running from a checkout, try `quickshell -v --path .` and inspect the log path Quickshell prints.
+- If Momo is quiet, check Settings → General and confirm that the session has a working Qt audio output. Audio failure does not disable Momo's visual interactions.
 - Music details require a player that publishes metadata over MPRIS and Music Awareness enabled in Settings → Personality.
 - If uninstall stops because it cannot close Momo, quit the installed instance from its menu and retry.
 
 ## Limitations and project maturity
 
-Momo does not send timer sounds or desktop notifications. Timer recovery after a restart uses saved wall-clock timestamps; a system clock change while Momo is closed can affect the recovered time. When several media players are active, Momo cannot reliably identify which one is audible or in the foreground. Compatibility outside the tested Arch/Hyprland/Quickshell environment remains unverified.
+Sound effects are short local WAV cues. They can be disabled in Settings; when enabled they use the current Qt audio output and remain silent if that output is unavailable. Timer recovery after a restart uses saved wall-clock timestamps; a system clock change while Momo is closed can affect the recovered time. When several media players are active, Momo cannot reliably identify which one is audible or in the foreground. Compatibility outside the tested Arch/Hyprland/Quickshell environment remains unverified.
 
 Screenshots show the application running on a desktop with a decorative wallpaper. The wallpaper appears in the captures and may have separate rights from Momo's code and character assets.
 
@@ -170,8 +174,10 @@ Screenshots show the application running on a desktop with a decorative wallpape
 
 [Open an issue](https://github.com/Monkey-D-Drag0n/Momo/issues) or send a focused pull request. Please describe the environment and reproduction steps for behavior changes, especially those involving Quickshell, Wayland input, or window placement. No automated test suite is currently included; validate QML loading and relevant interactions in a disposable user account or test environment before proposing a release.
 
+The original synthesized sound files can be regenerated from the repository root with `python3 scripts/generate_sound_effects.py`. The script uses only the Python standard library; see [`assets/README.md`](assets/README.md) for the cue list and asset details.
+
 ## License and artwork
 
-The original Momo code in this repository is licensed under the GNU General Public License, version 3 only (`GPL-3.0-only`). See [`LICENSE`](LICENSE) for the complete license text.
+The original Momo code and the sound effects generated specifically for this project are licensed under the GNU General Public License, version 3 only (`GPL-3.0-only`). See [`LICENSE`](LICENSE) for the complete license text.
 
-The included character artwork and other bundled assets are not relicensed by this code license notice. Their provenance and reuse terms are not established in this repository; check with the applicable rights holders before reusing or redistributing those assets.
+The code license does not automatically grant rights to third-party character artwork, pre-existing bundled images, or wallpaper shown in screenshots. Their provenance and reuse terms are not established here; check with the applicable rights holders before reusing or redistributing those materials.
