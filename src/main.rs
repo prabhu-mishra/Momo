@@ -28,7 +28,7 @@ fn print_help() {
          Usage: momo [--quit] [--open PANEL] [--settings-file PATH] [--version]\n\n\
          Options:\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
-         --open PANEL           Open settings, tasks, timer or memories\n  \
+         --open PANEL           Open menu, settings, tasks, timer or memories\n  \
          --settings-file PATH   Use PATH instead of $XDG_CONFIG_HOME/momo/settings.ini\n  \
          --version              Print the version\n\n\
          Environment: MOMO_SETTINGS_FILE, MOMO_ASSETS, MOMO_MONITOR (connector, e.g. eDP-1)",
@@ -43,9 +43,9 @@ fn main() -> glib::ExitCode {
         match arg.as_str() {
             "--quit" => quit_request = true,
             "--open" => match args.next().as_deref() {
-                Some("settings" | "tasks" | "timer" | "memories") => {}
+                Some("settings" | "tasks" | "timer" | "memories" | "menu") => {}
                 _ => {
-                    eprintln!("momo: --open needs one of: settings, tasks, timer, memories");
+                    eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories");
                     return glib::ExitCode::FAILURE;
                 }
             },
@@ -109,6 +109,7 @@ fn main() -> glib::ExitCode {
                     "tasks" => p.tasks = true,
                     "timer" => p.timer = true,
                     "memories" => p.memories = true,
+                    "menu" => p.menu = true,
                     _ => {}
                 })
             });

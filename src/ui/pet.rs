@@ -757,8 +757,23 @@ impl PetView {
             (true, None) => {
                 let popover = build_menu(ctx);
                 popover.set_parent(&self.canvas);
-                let (x, y) = self.menu_anchor.get();
-                popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+                // Open beside Momo, never on top of her: on whichever side of
+                // the screen has more room. The anchor is her body, so the
+                // compositor flips to the other side or slides the menu up or
+                // down when it would not fit on screen.
+                let (scale, centre_x, area_w) = {
+                    let b = ctx.brain.borrow();
+                    (b.scale, b.pet_x + b.pet_w() / 2.0, b.area_w)
+                };
+                let (hx, hy, hw, hh) = Self::hit_rect(scale);
+                let (_, click_y) = self.menu_anchor.get();
+                let room_right = area_w - centre_x;
+                popover.set_position(if room_right >= centre_x { gtk::PositionType::Right } else { gtk::PositionType::Left });
+                // Keep the anchor near the click height so the menu lines up
+                // with where you clicked, but always on her outline.
+                let y = (click_y as i32).clamp(hy, hy + hh - 1);
+                popover.set_pointing_to(Some(&gdk::Rectangle::new(hx, y, hw, 1)));
+                popover.set_offset(0, 0);
                 let weak = Rc::downgrade(ctx);
                 popover.connect_closed(move |_| {
                     let Some(ctx) = weak.upgrade() else { return };
