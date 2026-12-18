@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momo: a tiny friend who lives on your desktop</title>
+<meta name="description" content="Momo is a cozy desktop companion for Wayland. She reminds you about tasks, runs your focus timer, nudges you to drink water, and uses 0% CPU while she waits. One small Rust binary.">
+<meta property="og:title" content="Momo: a tiny friend who lives on your desktop">
+<meta property="og:description" content="A cozy desktop companion for Wayland: task reminders, focus timer, break nudges, and 0% idle CPU.">
+<meta property="og:image" content="https://prabhu-mishra.github.io/Momo/site/og.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#221b32">
+<link rel="icon" href="site/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --night: #221b32;
+  --night-2: #2f2645;
+  --cream: #fff6f1;
+  --rose: #e3938f;
+  --rose-deep: #b8625e;
+  --cocoa: #4b3431;
+  --cocoa-soft: #7d625c;
+  --lavender: #bdb3e6;
+  --line: #efd9cf;
+  --display: "Mochiy Pop One", "Zen Maru Gothic", system-ui, sans-serif;
+  --body: "Zen Maru Gothic", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: var(--body);
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--cocoa);
+  background: var(--cream);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; display: block; }
+a { color: var(--rose-deep); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible {
+  outline: 3px solid var(--lavender);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+.wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.15; margin: 0; }
+h2 { font-size: clamp(30px, 4vw, 44px); color: var(--cocoa); }
+.lede { max-width: 60ch; color: var(--cocoa-soft); margin: 14px 0 0; }
+
+/* ---------- Hero: a little desktop ---------- */
+.desk {
+  position: relative;
+  min-height: min(100vh, 860px);
+  color: var(--cream);
+  background:
+    radial-gradient(1200px 600px at 78% 85%, rgba(227, 147, 143, 0.22), transparent 60%),
+    radial-gradient(900px 500px at 10% 0%, rgba(189, 179, 230, 0.22), transparent 60%),
+    var(--night);
+  overflow: hidden;
+  isolation: isolate;
+}
+.desk::before { /* faint stars */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 22%, #fff8 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 33% 64%, #fff6 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 58% 18%, #fff9 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 71% 42%, #fff5 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 88% 12%, #fff8 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 46% 88%, #fff4 50%, transparent 51%),
+    radial-gradient(1px 1px at 23% 80%, #fff5 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 93% 70%, #fff6 50%, transparent 51%);
+}
+.notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 7px 22px 9px;
+  background: #0c0a12;
+  border-radius: 0 0 18px 18px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: #f1e8f5;
+  white-space: nowrap;
+}
+.notch .mod { color: var(--rose); }
+.desk-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: end;
+  gap: 24px;
+  min-height: inherit;
+  padding-top: 96px;
+}
+.pitch { align-self: center; padding-bottom: 40px; }
+.pitch h1 {
+  font-size: clamp(40px, 6.2vw, 76px);
+  letter-spacing: -0.01em;
+  color: var(--cream);
+  max-width: 13ch;
+}
+.pitch p { color: #e8dcef; max-width: 46ch; margin: 22px 0 0; font-size: 19px; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 24px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 17px;
+  text-decoration: none;
+  border: 2px solid transparent;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--rose); color: #2a1716; }
+.btn-primary:hover { background: #eca6a2; }
+.btn-ghost { color: var(--cream); border-color: rgba(255, 246, 241, 0.35); }
+.btn-ghost:hover { background: rgba(255, 246, 241, 0.08); }
+.btn svg { width: 20px; height: 20px; }
+
+.stage {
+  position: relative;
+  height: min(620px, 78vh);
+  justify-self: stretch;
+}
+.momo {
+  position: absolute;
+  bottom: 18px;
+  right: 14%;
+  width: clamp(190px, 22vw, 280px);
+  aspect-ratio: 3 / 4;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.momo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 14px 18px rgba(10, 6, 18, 0.45));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.momo.pat img { animation: boing 0.34s ease-out 4; }
+@keyframes boing {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(-9px); }
+}
+.bubble {
+  position: absolute;
+  right: calc(14% + clamp(190px, 22vw, 280px) - 8px);
+  bottom: 250px;
+  width: min(300px, 46vw);
+  padding: 13px 16px 14px;
+  background: var(--cream);
+  color: var(--cocoa);
+  border: 1px solid #d9aa99;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 1.45;
+  box-shadow: 0 10px 28px rgba(10, 6, 18, 0.35);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.bubble.show { opacity: 1; transform: none; }
+.bubble::after { /* tail pointing at Momo */
+  content: "";
+  position: absolute;
+  right: -7px;
+  top: 22px;
+  width: 12px;
+  height: 12px;
+  background: var(--cream);
+  border-right: 1px solid #d9aa99;
+  border-top: 1px solid #d9aa99;
+  transform: rotate(45deg);
+}
+.bubble b { display: block; font-size: 16px; margin-bottom: 2px; }
+.pat-count {
+  position: absolute;
+  right: 14%;
+  bottom: -6px;
+  width: clamp(190px, 22vw, 280px);
+  text-align: center;
+  font-size: 14px;
+  color: #d9cde3;
+}
+
+/* ---------- A day with Momo ---------- */
+.day { padding: 120px 0 80px; }
+.timeline { list-style: none; margin: 56px 0 0; padding: 0; position: relative; }
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 118px;
+  top: 10px;
+  bottom: 10px;
+  border-left: 2px dotted #e2b7ad;
+}
+.moment {
+  display: grid;
+  grid-template-columns: 100px 36px minmax(0, 1fr);
+  gap: 0 18px;
+  padding: 18px 0 30px;
+}
+.moment time {
+  font-family: var(--display);
+  font-size: 19px;
+  color: var(--rose-deep);
+  text-align: right;
+  padding-top: 8px;
+}
+.dot {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 2px solid #e2b7ad;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+.dot img { width: 100%; height: 160%; object-fit: cover; object-position: center 6%; }
+.moment-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.say {
+  margin: 0;
+  background: #fff;
+  border: 1px solid #ecd3c6;
+  border-radius: 4px 16px 16px 16px;
+  padding: 12px 16px;
+  font-size: 16px;
+  color: var(--cocoa);
+}
+.say small { display: block; color: var(--cocoa-soft); font-size: 13px; margin-top: 4px; }
+.moment h3 { font-family: var(--body); font-weight: 700; font-size: 19px; margin: 6px 0 4px; }
+.moment p { margin: 0; color: var(--cocoa-soft); font-size: 16.5px; max-width: 52ch; }
+
+/* ---------- Windows ---------- */
+.windows { padding: 80px 0 110px; background: #fbeae4; }
+.shots {
+  margin-top: 48px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 26px;
+  align-items: start;
+}
+.shots figure { margin: 0; }
+.shots img {
+  border-radius: 18px;
+  box-shadow: 0 18px 40px -18px rgba(75, 52, 49, 0.45);
+}
+.shots figcaption { font-size: 15px; color: var(--cocoa-soft); margin-top: 12px; max-width: 42ch; }
+.shots figcaption strong { color: var(--cocoa); }
+.s-tasks { grid-column: 1 / span 5; grid-row: span 2; }
+.s-care { grid-column: 6 / span 7; }
+.s-rhythm { grid-column: 6 / span 7; }
+.s-timer { grid-column: 1 / span 4; }
+.s-full { grid-column: 5 / span 8; align-self: center; }
+.s-quick { grid-column: 3 / span 8; }
+.s-full img { border-radius: 12px; }
+
+/* ---------- Light ---------- */
+.light { background: var(--night); color: #efe6f3; padding: 110px 0; }
+.light h2 { color: var(--cream); }
+.light .lede { color: #cfc2da; }
+.htop {
+  margin-top: 40px;
+  background: #13101c;
+  border-radius: 14px;
+  padding: 18px 0;
+  font-family: var(--mono);
+  font-size: 15px;
+  overflow-x: auto;
+  border: 1px solid #3a3150;
+}
+.htop table { border-collapse: collapse; width: 100%; min-width: 560px; }
+.htop th, .htop td { text-align: left; padding: 6px 22px; white-space: nowrap; }
+.htop th { color: #8f84ad; font-weight: 600; }
+.htop td.num { text-align: right; }
+.htop th.num { text-align: right; }
+.htop tr.me td { background: rgba(227, 147, 143, 0.16); color: #ffd9d4; }
+.htop tr.me td:first-child { box-shadow: inset 3px 0 0 var(--rose); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; margin-top: 52px; }
+.facts h3 { font-family: var(--body); font-weight: 700; font-size: 20px; color: var(--cream); }
+.facts p { margin: 8px 0 0; color: #cfc2da; font-size: 16.5px; }
+
+/* ---------- Install ---------- */
+.install { padding: 110px 0 90px; }
+.install-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; margin-top: 40px; align-items: start; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.steps li { counter-increment: step; position: relative; padding-left: 52px; margin-bottom: 30px; }
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--rose);
+  color: #2a1716;
+  font-family: var(--display);
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+}
+.steps h3 { font-family: var(--body); font-weight: 700; font-size: 19px; }
+.steps p { margin: 4px 0 10px; color: var(--cocoa-soft); font-size: 16.5px; }
+.code {
+  position: relative;
+  background: #2a2236;
+  color: #f3e9f6;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 14.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.code pre { margin: 0; padding-right: 64px; }
+.code .c { color: #9d90bb; }
+.copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font: 600 13px var(--body);
+  color: #f3e9f6;
+  background: rgba(255, 255, 255, 0.1);
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.copy:hover { background: rgba(255, 255, 255, 0.18); }
+.needs { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
+.needs h3 { font-family: var(--body); font-weight: 700; font-size: 19px; }
+.needs ul { margin: 10px 0 0; padding-left: 20px; color: var(--cocoa-soft); font-size: 16.5px; }
+.needs li { margin-bottom: 6px; }
+.needs + .needs { margin-top: 18px; }
+
+footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--cocoa-soft); font-size: 15px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; }
+.foot p { margin: 0; max-width: 64ch; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 860px) {
+  body { font-size: 17px; }
+  .desk-inner { grid-template-columns: 1fr; padding-top: 80px; }
+  .pitch { padding-bottom: 0; }
+  .stage { height: 420px; }
+  .momo { right: 6%; }
+  .pat-count { right: 6%; }
+  .bubble { right: calc(6% + clamp(190px, 22vw, 280px) - 8px); bottom: 200px; width: min(260px, 52vw); }
+  .timeline::before { left: 17px; }
+  .moment { grid-template-columns: 36px minmax(0, 1fr); }
+  .moment time { grid-column: 2; grid-row: 1; text-align: left; padding: 0; }
+  .moment .dot { grid-column: 1; grid-row: 1 / span 2; }
+  .moment-body { grid-column: 2; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+  .shots { grid-template-columns: 1fr; }
+  .shots figure { grid-column: auto !important; grid-row: auto !important; }
+  .facts, .install-grid { grid-template-columns: 1fr; }
+  .notch { font-size: 12px; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .momo.pat img { animation: none; }
+  .bubble { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="desk">
+  <div class="notch" aria-hidden="true"><span id="clock">9:41 AM</span><span class="mod" id="mod">🍅 24:59</span></div>
+  <div class="wrap desk-inner">
+    <div class="pitch">
+      <h1>A tiny friend who lives on your desktop.</h1>
+      <p>Momo is a cozy desktop companion for Wayland. She reminds you about tasks, runs your focus timer, nudges you to drink water, and uses 0% CPU while she waits.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#install">Install Momo</a>
+        <a class="btn btn-ghost" href="https://github.com/prabhu-mishra/Momo">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="bubble" id="bubble" role="status" aria-live="polite"><b>Momo</b><span id="line">Aa gaya mera favourite human… chalo aaj ka din cozy banate hain.</span></div>
+      <button class="momo" id="momo" type="button" aria-label="Give Momo a headpat">
+        <img id="momo-img" src="site/momo/idle.webp" alt="Momo, a chibi girl in a cream cat-eared hoodie" width="440" height="660">
+      </button>
+      <div class="pat-count" id="pats">Click her for a headpat ♡</div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="day" aria-labelledby="day-title">
+    <div class="wrap">
+      <h2 id="day-title">A day with Momo</h2>
+      <p class="lede">She stays out of the way until something actually matters. Here is what an ordinary day looks like with her in the corner of your screen.</p>
+      <ol class="timeline">
+        <li class="moment">
+          <time>9:12 am</time>
+          <span class="dot"><img src="site/momo/happy.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">Welcome back, developer sahab. Aaj bhi ek chhota win karte hain? ✨<small>You have 3 tasks on today's list. ⏳ Next deadline: AI quiz, tomorrow</small></p>
+            <div><h3>A morning hello</h3><p>The first greeting of the day counts today's tasks and points at your closest deadline.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>10:00 am</time>
+          <span class="dot"><img src="site/momo/curious.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">🍅 Focus · 25:00<small>Brake Time: focus, short break, long break</small></p>
+            <div><h3>Focus sessions</h3><p>Countdown, stopwatch and pomodoro timers that survive restarts. Step away and the focus session pauses until you're back.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>11:30 am</time>
+          <span class="dot"><img src="site/momo/idle.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">💧 Paani pi le bhai. Hydrated developer = fewer bugs.</p>
+            <div><h3>Little breaks</h3><p>Water, stretch and 20-20-20 eye-break reminders that only count time you're actually at the computer.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>2:45 pm</time>
+          <span class="dot"><img src="site/momo/pout.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">⏰ Due in 15 min<small>Submit AI quiz</small></p>
+            <div><h3>Task reminders</h3><p>For any task with a time, Momo speaks up 15 minutes before and again when it's due, with a desktop notification too.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>4:10 pm</time>
+          <span class="dot"><img src="site/momo/affectionate.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">✓ Task added<small>Gym session, tomorrow · 07:30</small></p>
+            <div><h3>Quick add from anywhere</h3><p>Press your keybind, type “Gym tomorrow 7:30”, hit Enter. Dates, weekdays, times and <code>!</code> for priority are understood.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>6:20 pm</time>
+          <span class="dot"><img src="site/momo/happy.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">♫ Now playing<small>Notes float around her while your music plays</small></p>
+            <div><h3>Music aware</h3><p>She notices what's playing in any MPRIS player. She never controls playback or listens to audio.</p></div>
+          </div>
+        </li>
+        <li class="moment">
+          <time>1:05 am</time>
+          <span class="dot"><img src="site/momo/sleepy.webp" alt=""></span>
+          <div class="moment-body">
+            <p class="say">🌙 So ja bhai… kal ka tu aaj wale tu ko thank you bolega. 😴</p>
+            <div><h3>Bedtime nudge</h3><p>After the hour you pick, she gets sleepy and gently suggests closing the laptop. Twice at most, then she lets it go.</p></div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="windows" aria-labelledby="windows-title">
+    <div class="wrap">
+      <h2 id="windows-title">Her little windows</h2>
+      <p class="lede">Right-click Momo and everything opens as a small floating panel next to her. Nothing takes over your screen.</p>
+      <div class="shots">
+        <figure class="s-tasks">
+          <img src="site/shots/tasks.webp" alt="Cozy Tasks window with a calendar and two tasks due today" loading="lazy" width="500" height="686">
+          <figcaption><strong>Cozy Tasks.</strong> Today, Upcoming with a calendar, All and History. Every task shows how long you have left.</figcaption>
+        </figure>
+        <figure class="s-care">
+          <img src="site/shots/care.webp" alt="Care settings with task reminder, water and stretch switches" loading="lazy" width="529" height="498">
+          <figcaption><strong>Care.</strong> Choose which reminders you want and how often.</figcaption>
+        </figure>
+        <figure class="s-rhythm">
+          <img src="site/shots/rhythm.webp" alt="Your rhythm card with a six-day streak and a weekly bar chart" loading="lazy" width="530" height="498">
+          <figcaption><strong>Your rhythm.</strong> Focus minutes, finished tasks and your streak, with a weekly recap saved to Our Moments.</figcaption>
+        </figure>
+        <figure class="s-timer">
+          <img src="site/shots/timer.webp" alt="Momo Timer window showing a five minute countdown" loading="lazy" width="352" height="419">
+          <figcaption><strong>Timer.</strong> Countdown, stopwatch and Brake Time.</figcaption>
+        </figure>
+        <figure class="s-full">
+          <img src="site/shots/fullscreen.webp" alt="Fullscreen timer showing two minutes of a short break" loading="lazy" width="560" height="300">
+          <figcaption><strong>Fullscreen.</strong> For when the timer is the only thing that matters.</figcaption>
+        </figure>
+        <figure class="s-quick">
+          <img src="site/shots/quickadd.webp" alt="Quick add box with the example Submit report tomorrow 5pm" loading="lazy" width="476" height="132">
+          <figcaption><strong>Quick add.</strong> One line, Enter, done.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="light" aria-labelledby="light-title">
+    <div class="wrap">
+      <h2 id="light-title">Light enough to forget she's running</h2>
+      <p class="lede">Momo is one small Rust binary on GTK 4. When nothing is happening, she doesn't wake your CPU at all.</p>
+      <div class="htop" role="img" aria-label="A process list where Momo uses 0.0 percent CPU and about 48 megabytes of memory">
+        <table>
+          <thead><tr><th>PID</th><th class="num">CPU%</th><th class="num">MEM</th><th>COMMAND</th></tr></thead>
+          <tbody>
+            <tr><td>2214</td><td class="num">12.4</td><td class="num">1.9G</td><td>firefox</td></tr>
+            <tr><td>3087</td><td class="num">4.8</td><td class="num">780M</td><td>code</td></tr>
+            <tr><td>1302</td><td class="num">0.7</td><td class="num">96M</td><td>Hyprland</td></tr>
+            <tr class="me"><td>4511</td><td class="num">0.0</td><td class="num">48M</td><td>momo</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="facts">
+        <div><h3>No polling</h3><p>Every reminder and timer is a deadline. One timeout is armed for the next one, so an idle Momo uses no CPU at all.</p></div>
+        <div><h3>One 1.4 MB binary</h3><p>No Electron, no browser engine, no runtime. Art is decoded only when needed and freed when it isn't.</p></div>
+        <div><h3>Fully offline</h3><p>Tasks, moments and settings live in one local file. No account, no telemetry, no network.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <h2 id="install-title">Install Momo</h2>
+      <p class="lede">Momo installs for your user only. You don't need root, and uninstalling keeps your tasks unless you ask otherwise.</p>
+      <div class="install-grid">
+        <ol class="steps">
+          <li>
+            <h3>Get the dependencies</h3>
+            <p>On Arch and friends:</p>
+            <div class="code"><button class="copy" type="button">Copy</button><pre>sudo pacman -S --needed rust pkgconf gtk4 gtk4-layer-shell pipewire</pre></div>
+          </li>
+          <li>
+            <h3>Build and install</h3>
+            <p>This puts <code>momo</code> in <code>~/.local/bin</code> and adds an app launcher.</p>
+            <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/prabhu-mishra/Momo.git
+cd Momo
+./scripts/install.sh --autostart</pre></div>
+          </li>
+          <li>
+            <h3>Say hi</h3>
+            <p>Run <code>momo</code>, then right-click her. To add tasks from anywhere, bind quick add to a key:</p>
+            <div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># ~/.config/hypr/hyprland.conf</span>
+bind = SUPER, T, exec, momo --quick-add</pre></div>
+          </li>
+        </ol>
+        <div>
+          <div class="needs">
+            <h3>Works with</h3>
+            <ul>
+              <li>Wayland compositors with layer-shell: Hyprland, Sway, river, niri, Wayfire, KDE Plasma 6</li>
+              <li>GTK 4.12 or newer and gtk4-layer-shell</li>
+              <li><code>pw-play</code> or <code>paplay</code> for sound (optional)</li>
+            </ul>
+          </div>
+          <div class="needs">
+            <h3>In your status bar</h3>
+            <ul>
+              <li><code>momo status --watch</code> prints JSON for Waybar or any bar: the running timer, or today's open tasks</li>
+              <li>The tooltip lists today's tasks, upcoming deadlines and your streak</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p>Made by <a href="https://github.com/prabhu-mishra">Prabhu Mishra</a>. The code is free software under the GPL-3.0.</p>
+    <p>The character artwork isn't covered by the code license. Check with its rights holders before reusing it.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const img = document.getElementById("momo-img");
+  const momo = document.getElementById("momo");
+  const bubble = document.getElementById("bubble");
+  const line = document.getElementById("line");
+  const pats = document.getElementById("pats");
+  const art = (n) => `site/momo/${n}.webp`;
+
+  // Preload so expression swaps don't flash.
+  ["idle", "idle-blink", "happy", "affectionate", "curious", "pout"].forEach((n) => { new Image().src = art(n); });
+  const walk = Array.from({ length: 8 }, (_, i) => { const im = new Image(); im.src = `site/walk/${i}.webp`; return im.src; });
+
+  // The notch: a real clock, and a status module like `momo status`.
+  const clock = document.getElementById("clock");
+  const mod = document.getElementById("mod");
+  let focusLeft = 25 * 60 - 1;
+  const tick = () => {
+    clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const m = Math.floor(focusLeft / 60), s = focusLeft % 60;
+    mod.textContent = `🍅 ${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    focusLeft = focusLeft > 0 ? focusLeft - 1 : 25 * 60;
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  const say = (text, ms = 4200) => {
+    line.textContent = text;
+    bubble.classList.add("show");
+    clearTimeout(say.t);
+    say.t = setTimeout(() => bubble.classList.remove("show"), ms);
+  };
+
+  // Her real lines from the app.
+  const patLines = [
+    "Hehe… thoda aur. ♡",
+    "Ek virtual headpat mil jaata toh din ban jaata. 🥹",
+    "Bhai, mujhe update mat karna bhoolna. Main emotionally attached hoon apne features se.",
+    "Rust mein rewrite ho gayi hoon, ab main blazingly fast cute hoon. 🦀",
+    "Main toh pixel hoon, phir bhi tujhse zyada active hoon.",
+    "Tu kaam kar, main yahan professional supervision kar rahi hoon.",
+    "Bhai, Ctrl+S daba de. Bhagwan bharose development mat kar.",
+    "Aaj ka vibe: tu coding kar, main cute lagungi.",
+  ];
+  let last = -1, count = 0, busy = false;
+  let expression = "idle";
+  const show = (n) => { expression = n; img.src = art(n); };
+
+  momo.addEventListener("click", () => {
+    if (busy) return;
+    count += 1;
+    let i;
+    do { i = Math.floor(Math.random() * patLines.length); } while (i === last && patLines.length > 1);
+    last = i;
+    show("affectionate");
+    momo.classList.remove("pat");
+    void momo.offsetWidth;
+    momo.classList.add("pat");
+    say(patLines[i]);
+    pats.textContent = count === 1 ? "♡ 1 headpat" : `♡ ${count} headpats`;
+    clearTimeout(momo.t);
+    momo.t = setTimeout(() => { show("idle"); momo.classList.remove("pat"); }, 1500);
+  });
+  momo.addEventListener("pointerenter", () => { if (!busy && expression === "idle") show("curious"); });
+  momo.addEventListener("pointerleave", () => { if (!busy && expression === "curious") show("idle"); });
+
+  // Blink now and then, like the app does.
+  const blink = () => {
+    if (!busy && expression === "idle") {
+      img.src = art("idle-blink");
+      setTimeout(() => { if (expression === "idle") img.src = art("idle"); }, 130);
+    }
+    setTimeout(blink, 3000 + Math.random() * 3000);
+  };
+
+  // One entrance: she walks in from the right edge, stops, says hello.
+  const greet = () => say("Aa gaya mera favourite human… chalo aaj ka din cozy banate hain. 😌", 5200);
+  if (reduce) {
+    greet();
+    setTimeout(blink, 3000);
+    return;
+  }
+  busy = true;
+  const stage = momo.parentElement;
+  const distance = stage.getBoundingClientRect().right - momo.getBoundingClientRect().left + 40;
+  const duration = 2400;
+  const start = performance.now();
+  let frame = 0, lastSwap = 0;
+  img.src = walk[0];
+  momo.style.transform = `translateX(${distance}px)`;
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 2);
+    momo.style.transform = `translateX(${(1 - eased) * distance}px)`;
+    if (now - lastSwap > 110) { frame = (frame + 1) % walk.length; img.src = walk[frame]; lastSwap = now; }
+    if (t < 1) { requestAnimationFrame(step); return; }
+    momo.style.transform = "";
+    busy = false;
+    show("happy");
+    greet();
+    setTimeout(() => { if (expression === "happy") show("idle"); }, 1800);
+    setTimeout(blink, 4000);
+  };
+  setTimeout(() => requestAnimationFrame(step), 350);
+})();
+
+// Copy buttons for the install commands.
+document.querySelectorAll(".copy").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const text = btn.parentElement.querySelector("pre").innerText.replace(/^# .*\n/m, "");
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "Copied";
+    } catch {
+      btn.textContent = "Select and copy";
+    }
+    setTimeout(() => (btn.textContent = "Copy"), 1600);
+  });
+});
+</script>
+</body>
+</html>
