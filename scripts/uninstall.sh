@@ -13,6 +13,7 @@ if pgrep -x momo >/dev/null 2>&1; then
 fi
 rm -f "$PREFIX/bin/momo" \
       "$PREFIX/share/applications/momo.desktop" \
+      "$PREFIX/share/applications/io.github.prabhu_mishra.Momo.desktop" \
       "$PREFIX/share/icons/hicolor/512x512/apps/momo.png" \
       "$CONFIG/autostart/momo.desktop"
 rm -rf "$PREFIX/share/momo/assets"

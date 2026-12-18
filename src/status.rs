@@ -1,0 +1,125 @@
+//! `momo status`: one line of JSON for Waybar (or any bar) without starting
+//! the GUI. Reads the settings file directly; timers are stored as wall-clock
+//! deadlines, so the remaining time is exact even with no IPC.
+//!
+//! `momo status --watch` keeps running and prints a new line only when the
+//! text changes: every second while a timer runs, otherwise it just checks
+//! the settings file's modification time every two seconds.
+
+use crate::clock::{self, now_ms};
+use crate::settings::{default_path, Settings};
+use crate::stats::{minutes_label, Stats};
+use crate::tasks::{self, Tasks, View};
+use crate::timer::{format_stopwatch, format_time, Mode, Phase, PomoPhase, Timer};
+use chrono::Local;
+use serde_json::json;
+use std::io::Write;
+use std::time::{Duration, SystemTime};
+
+fn snapshot() -> (serde_json::Value, bool) {
+    let settings = Settings::load(default_path());
+    let timer = Timer::restore(&settings);
+    let tasks = Tasks::load(&settings.str_or("tasksJson", "[]"));
+    let stats = Stats::load(&settings.str_or("statsJson", "{}"));
+    let now = now_ms();
+    let today = Local::now().date_naive();
+    let open_today = tasks.for_view(View::Today, now);
+
+    let (text, class, running) = if timer.pomo_state == Phase::Running || timer.pomo_state == Phase::Paused {
+        let icon = if timer.pomo_phase == PomoPhase::Focus { "🍅" } else { "☕" };
+        let paused = if timer.pomo_state == Phase::Paused { " ⏸" } else { "" };
+        (format!("{icon} {}{paused}", format_time(timer.pomo_remaining_ms())), timer.pomo_phase.key().to_string(), timer.pomo_state == Phase::Running)
+    } else if timer.phase == Phase::Running || timer.phase == Phase::Paused {
+        let paused = if timer.phase == Phase::Paused { " ⏸" } else { "" };
+        (format!("⏱ {}{paused}", format_time(timer.remaining_ms())), "countdown".into(), timer.phase == Phase::Running)
+    } else if timer.stopwatch_phase == Phase::Running || timer.stopwatch_phase == Phase::Paused {
+        let elapsed = format_stopwatch(timer.stopwatch_elapsed_ms());
+        let short = elapsed.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(elapsed);
+        (format!("⏱ {short}"), "stopwatch".into(), timer.stopwatch_phase == Phase::Running)
+    } else if open_today.is_empty() {
+        ("✿".to_string(), "idle".into(), false)
+    } else {
+        (format!("✿ {}", open_today.len()), "tasks".into(), false)
+    };
+
+    let mut tooltip = Vec::new();
+    if open_today.is_empty() {
+        tooltip.push("Nothing due today ♡".to_string());
+    } else {
+        tooltip.push(format!("Today ({}):", open_today.len()));
+        for t in open_today.iter().take(8) {
+            let when = if t.due.len() > 10 { format!(" · {}", &t.due[11..]) } else { String::new() };
+            let flag = if t.priority == "high" { " ❗" } else { "" };
+            tooltip.push(format!("  • {}{when}{flag}", t.title));
+        }
+    }
+    let upcoming: Vec<_> = tasks
+        .for_view(View::Upcoming, now)
+        .into_iter()
+        .filter(|t| !t.due.is_empty() && t.due[..10] > *clock::today_key())
+        .take(3)
+        .collect();
+    if !upcoming.is_empty() {
+        tooltip.push("Next:".into());
+        for t in upcoming {
+            tooltip.push(format!("  • {} — {}", t.title, tasks::due_relative(&t.due, now, today)));
+        }
+    }
+    let day = stats.day(&clock::today_key());
+    let mut rhythm = format!("{} done · {} focus", tasks.completed_today(), minutes_label(day.focus_min));
+    let streak = stats.streak(&clock::today_key());
+    if streak > 0 {
+        rhythm.push_str(&format!(" · 🔥 {streak}"));
+    }
+    tooltip.push(rhythm);
+    if timer.mode == Mode::Pomodoro && timer.completed_focus_sessions > 0 {
+        tooltip.push(format!("Focus sessions: {}", timer.completed_focus_sessions));
+    }
+
+    let value = json!({
+        "text": text,
+        "tooltip": tooltip.join("\n"),
+        "class": class,
+        "alt": class,
+    });
+    (value, running)
+}
+
+pub fn run(watch: bool) -> i32 {
+    let mut out = std::io::stdout();
+    if !watch {
+        let (value, _) = snapshot();
+        let _ = writeln!(out, "{value}");
+        return 0;
+    }
+    let path = default_path();
+    let mtime = || std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut last_line = String::new();
+    let mut last_mtime: Option<SystemTime> = None;
+    let mut running = true;
+    let mut last_check = std::time::Instant::now();
+    loop {
+        let m = mtime();
+        // Re-read at least once a minute so date changes (midnight) show up.
+        if running || m != last_mtime || last_check.elapsed() >= Duration::from_secs(60) {
+            last_mtime = m;
+            last_check = std::time::Instant::now();
+            let (value, is_running) = snapshot();
+            running = is_running;
+            let line = value.to_string();
+            if line != last_line {
+                if writeln!(out, "{line}").and_then(|_| out.flush()).is_err() {
+                    return 0; // The bar went away.
+                }
+                last_line = line;
+            }
+        }
+        if running {
+            // Wake right after the next whole second so the display stays in step.
+            let ms = 1000 - (now_ms() % 1000) as u64 + 5;
+            std::thread::sleep(Duration::from_millis(ms));
+        } else {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    }
+}

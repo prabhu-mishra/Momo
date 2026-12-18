@@ -245,6 +245,19 @@ window.momo-fullscreen {
 .momo-card spinbutton.momo-hms > button:disabled { color: #e0cbc2; background: transparent; }
 
 .momo-card button.momo-small { font-size: 11px; min-height: 24px; padding: 0 9px; border-radius: 8px; }
+.momo-chip, .momo-chip-urgent {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 7px;
+  border-radius: 8px;
+  background-color: #f4e6df;
+  color: #8b6f66;
+}
+.momo-chip-urgent { background-color: #f6d6cf; color: #b0564f; }
+.momo-quick { box-shadow: 0 10px 30px rgba(40, 25, 22, 0.35); }
+.momo-card entry.momo-quick-entry { font-size: 15px; min-height: 36px; }
+.momo-card dropdown > button { padding: 0 8px; min-height: 26px; font-size: 11px; }
+
 .momo-heart { font-size: 22px; color: #cf8c88; }
 
 .momo-card button.momo-mini { min-width: 24px; min-height: 24px; padding: 0 4px; border-radius: 8px; }

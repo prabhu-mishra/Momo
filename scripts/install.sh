@@ -46,12 +46,14 @@ cp -r assets/walk/frames "$DATA/assets.new/walk/"
 rm -rf "$DATA/assets"
 mv "$DATA/assets.new" "$DATA/assets"
 install -Dm644 assets/expressions/idle.png "$PREFIX/share/icons/hicolor/512x512/apps/momo.png" 2>/dev/null || true
-install -Dm644 packaging/momo.desktop "$PREFIX/share/applications/momo.desktop"
-sed -i "s|^Exec=.*|Exec=$PREFIX/bin/momo|" "$PREFIX/share/applications/momo.desktop"
+DESKTOP="$PREFIX/share/applications/io.github.prabhu_mishra.Momo.desktop"
+rm -f "$PREFIX/share/applications/momo.desktop"  # name used before v0.2.1
+install -Dm644 packaging/io.github.prabhu_mishra.Momo.desktop "$DESKTOP"
+sed -i "s|^Exec=.*|Exec=$PREFIX/bin/momo|" "$DESKTOP"
 
 if [ "$AUTOSTART" = 1 ]; then
   AUTO="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/momo.desktop"
-  install -Dm644 "$PREFIX/share/applications/momo.desktop" "$AUTO"
+  install -Dm644 "$DESKTOP" "$AUTO"
   echo "==> autostart enabled ($AUTO)"
 fi
 

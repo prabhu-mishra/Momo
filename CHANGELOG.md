@@ -2,6 +2,17 @@
 
 Notable changes included in the first public preview are recorded here.
 
+## v0.3.0 — Helpful Momo
+
+- **Task reminders** 15 minutes before and when a timed task is due, shown in a bubble and as a desktop notification. Reminders are shown only once, and long-missed ones are skipped.
+- **Quick add** (`momo --quick-add`, also in the menu): a one-line box that understands dates, weekdays, times, and `!` for priority.
+- **Care tab:** water, stretch, and 20-20-20 eye-break reminders (active time only), a bedtime nudge, and low-battery warnings via UPower signals.
+- **Away detection** with the Wayland ext-idle-notify protocol: Momo naps, pauses Brake Time focus, restarts break timers, and welcomes you back.
+- **Rhythm stats:** per-day focus minutes and finished tasks, streaks, a weekly chart in Our Moments, and an automatic weekly recap moment.
+- **Deadline countdowns** on every task ("in 3h", "tomorrow"). The next deadline appears in Cozy Tasks and in the daily greeting.
+- **`momo status [--watch]`:** JSON for Waybar or any status bar, with no GUI needed.
+- The desktop entry is now `io.github.prabhu_mishra.Momo.desktop`, so notifications match the app.
+
 ## v0.2.0 — Rust rewrite
 
 - Rewrote Momo as a single native Rust binary on GTK 4 and gtk4-layer-shell, replacing Quickshell/QML. The features, dialogue, and the QSettings-compatible `settings.ini` format are all kept.

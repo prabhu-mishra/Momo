@@ -9,14 +9,18 @@ pub mod bubble;
 pub mod moments_page;
 pub mod panel;
 pub mod pet;
+pub mod quick_add;
 pub mod settings_window;
 pub mod tasks_window;
 pub mod timer_window;
 
+use crate::battery::Battery;
 use crate::brain::Brain;
+use crate::idle::Idle;
 use crate::mpris::Mpris;
 use crate::sound::SoundPlayer;
 use gtk::gdk;
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -36,6 +40,9 @@ pub struct Ctx {
     tasks_win: RefCell<Option<Rc<tasks_window::TasksWindow>>>,
     timer_win: RefCell<Option<Rc<timer_window::TimerWindow>>>,
     fullscreen: RefCell<Option<Rc<timer_window::Fullscreen>>>,
+    quick_win: RefCell<Option<Rc<quick_add::QuickAdd>>>,
+    idle: RefCell<Option<Idle>>,
+    battery: RefCell<Option<Battery>>,
     probes: RefCell<Vec<gtk::Window>>,
     probe_retire: Cell<Option<glib::SourceId>>,
     area: Cell<(i32, i32)>,
@@ -97,6 +104,9 @@ impl Ctx {
             tasks_win: RefCell::new(None),
             timer_win: RefCell::new(None),
             fullscreen: RefCell::new(None),
+            quick_win: RefCell::new(None),
+            idle: RefCell::new(None),
+            battery: RefCell::new(None),
             probes: RefCell::new(Vec::new()),
             probe_retire: Cell::new(None),
             area: Cell::new((0, 0)),
@@ -252,11 +262,21 @@ impl Ctx {
     }
 
     fn sync_once(self: &Rc<Self>) {
-        let (sounds, quit, volume, panels, music_on) = {
+        let (sounds, quit, volume, panels, music_on, notes, idle_ms, battery_on) = {
             let mut b = self.brain.borrow_mut();
             let sounds: Vec<_> = b.sounds.drain(..).collect();
-            (sounds, b.quit, b.sound_volume(), b.panels, b.music_awareness() && !b.shutting_down)
+            let notes: Vec<_> = b.notifications.drain(..).collect();
+            let idle_ms = (b.flag("awayDetectionEnabled", true) && !b.shutting_down)
+                .then(|| (b.away_minutes() * 60_000) as u32);
+            let battery_on = b.flag("batteryWarningsEnabled", true) && !b.shutting_down;
+            (sounds, b.quit, b.sound_volume(), b.panels, b.music_awareness() && !b.shutting_down, notes, idle_ms, battery_on)
         };
+        for (title, body) in notes {
+            let n = gio::Notification::new(&title);
+            n.set_body(Some(&body));
+            n.set_priority(gio::NotificationPriority::High);
+            self.app.send_notification(None, &n);
+        }
         {
             let mut player = self.sound.borrow_mut();
             player.reap();
@@ -279,6 +299,8 @@ impl Ctx {
         self.sync_window(&self.tasks_win, panels.tasks, tasks_window::TasksWindow::new);
         self.sync_window(&self.timer_win, panels.timer && !panels.fullscreen, timer_window::TimerWindow::new);
         self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
+        self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
+        self.sync_watchers(idle_ms, battery_on);
 
         let music_running = self.mpris.borrow().is_some();
         if music_on && !music_running {
@@ -294,6 +316,39 @@ impl Ctx {
         }
 
         self.arm_scheduler();
+    }
+
+    /// Away detection and battery watchers live only while enabled.
+    fn sync_watchers(self: &Rc<Self>, idle_ms: Option<u32>, battery_on: bool) {
+        let current = self.idle.borrow().as_ref().map(|i| i.timeout_ms);
+        if current != idle_ms {
+            let was_running = current.is_some();
+            self.idle.borrow_mut().take();
+            if let Some(ms) = idle_ms {
+                let ctx = Rc::downgrade(self);
+                *self.idle.borrow_mut() = Idle::start(ms, move |idle| {
+                    if let Some(ctx) = ctx.upgrade() {
+                        ctx.act(move |b| b.set_away(idle));
+                    }
+                });
+            }
+            if was_running {
+                // A new watcher starts from "active"; never leave Momo stuck away.
+                let ctx = self.clone();
+                glib::idle_add_local_once(move || ctx.act(|b| b.set_away(false)));
+            }
+        }
+        let battery_running = self.battery.borrow().is_some();
+        if battery_on && !battery_running {
+            let ctx = Rc::downgrade(self);
+            *self.battery.borrow_mut() = Battery::start(move |percent, discharging| {
+                if let Some(ctx) = ctx.upgrade() {
+                    ctx.act(move |b| b.set_battery(percent, discharging));
+                }
+            });
+        } else if !battery_on && battery_running {
+            self.battery.borrow_mut().take();
+        }
     }
 
     fn sync_window<W: Window>(
@@ -346,6 +401,8 @@ impl Ctx {
 
     pub fn shutdown(&self) {
         self.mpris.borrow_mut().take();
+        self.idle.borrow_mut().take();
+        self.battery.borrow_mut().take();
         if let Ok(mut b) = self.brain.try_borrow_mut() {
             b.save_position();
             b.settings.set("lastSessionTimestampMs", crate::clock::now_ms().to_string());

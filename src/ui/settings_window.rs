@@ -19,7 +19,22 @@ const PERSONALITY: [(&str, &str, &str, bool); 9] = [
     ("memoryCallbacksEnabled", "Memory Callbacks", "Occasional callbacks to saved moments", false),
 ];
 
-const PAGES: [&str; 5] = ["General", "Appearance", "Behaviour", "Personality", "Our Moments"];
+const PAGES: [&str; 6] = ["General", "Appearance", "Behaviour", "Personality", "Care", "Our Moments"];
+
+/// Care switches: (key, title, detail, default, optional minutes spinner (key, default, min, max)).
+type Spin = Option<(&'static str, f64, f64, f64)>;
+const CARE: [(&str, &str, &str, bool, Spin); 9] = [
+    ("taskRemindersEnabled", "Task reminders", "15 min before and when a timed task is due", true, None),
+    ("desktopNotificationsEnabled", "Desktop notifications", "Also send reminders and low battery as notifications", true, None),
+    ("waterReminderEnabled", "Water", "A gentle paani reminder", true, Some(("waterReminderMinutes", 60.0, 15.0, 240.0))),
+    ("stretchReminderEnabled", "Stretch", "Stand up, roll your shoulders", true, Some(("stretchReminderMinutes", 50.0, 15.0, 240.0))),
+    ("eyeReminderEnabled", "Eye break (20-20-20)", "Every 20 min, look 20 feet away for 20 seconds", false, None),
+    ("bedtimeReminderEnabled", "Bedtime", "Momo gets sleepy and nudges you to rest", true, None),
+    ("awayDetectionEnabled", "Away detection", "Momo naps when you step away; breaks restart", true, Some(("awayMinutes", 5.0, 1.0, 60.0))),
+    ("pauseFocusWhenAway", "Pause focus when away", "Brake Time focus pauses until you're back", true, None),
+    ("batteryWarningsEnabled", "Battery warnings", "At 20%, 10% and 5% while unplugged", true, None),
+];
+const BEDTIME_HOURS: [i64; 7] = [21, 22, 23, 0, 1, 2, 3];
 
 pub struct SettingsWindow {
     panel: Panel,
@@ -34,6 +49,9 @@ pub struct SettingsWindow {
     speed_label: gtk::Label,
     reduced: gtk::Switch,
     flags: Vec<(&'static str, gtk::Switch)>,
+    care: Vec<(&'static str, gtk::Switch)>,
+    care_spins: Vec<(&'static str, gtk::SpinButton)>,
+    bedtime: gtk::DropDown,
     seen_rev: Cell<u64>,
     tabs: Vec<gtk::ToggleButton>,
     moments: Rc<MomentsPage>,
@@ -167,6 +185,48 @@ impl SettingsWindow {
         personality.append(&label("Changes save automatically", "momo-tiny"));
         stack.add_named(&personality, Some("Personality"));
 
+        // Care
+        let care_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        care_page.set_valign(gtk::Align::Start);
+        let mut care = Vec::new();
+        let mut care_spins = Vec::new();
+        let bedtime = gtk::DropDown::from_strings(&["9 PM", "10 PM", "11 PM", "12 AM", "1 AM", "2 AM", "3 AM"]);
+        bedtime.add_css_class("momo-dropdown");
+        let groups: [(&str, &str, std::ops::Range<usize>); 4] = [
+            ("Reminders", "Momo keeps an eye on the clock so you don't have to.", 0..2),
+            ("Breaks", "Counted only while you're at the computer.", 2..5),
+            ("Night & away", "", 5..8),
+            ("Battery", "", 8..9),
+        ];
+        for (title, detail, range) in groups {
+            let sec = section(title, detail);
+            for (key, name, info, _, spin) in &CARE[range] {
+                let sw = gtk::Switch::new();
+                let control = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                if let Some((skey, _, min, max)) = spin {
+                    let sp = gtk::SpinButton::with_range(*min, *max, 5.0);
+                    sp.add_css_class("momo-hms");
+                    sp.set_width_chars(3);
+                    sp.set_valign(gtk::Align::Center);
+                    control.append(&label(if *skey == "awayMinutes" { "after" } else { "every" }, "momo-tiny"));
+                    control.append(&sp);
+                    control.append(&label("min", "momo-tiny"));
+                    care_spins.push((*skey, sp));
+                }
+                if *key == "bedtimeReminderEnabled" {
+                    bedtime.set_valign(gtk::Align::Center);
+                    control.append(&label("from", "momo-tiny"));
+                    control.append(&bedtime);
+                }
+                sw.set_valign(gtk::Align::Center);
+                control.append(&sw);
+                sec.append(&row(name, info, &control));
+                care.push((*key, sw));
+            }
+            care_page.append(&sec);
+        }
+        stack.add_named(&care_page, Some("Care"));
+
         // Our Moments
         let moments = MomentsPage::new(ctx);
         stack.add_named(&moments.root, Some("Our Moments"));
@@ -196,6 +256,9 @@ impl SettingsWindow {
             speed_label,
             reduced,
             flags,
+            care,
+            care_spins,
+            bedtime,
             seen_rev: Cell::new(0),
             tabs: buttons.clone(),
             moments,
@@ -329,6 +392,48 @@ impl SettingsWindow {
             });
         }
 
+        for (key, sw) in &win.care {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let key = *key;
+            sw.connect_active_notify(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let v = s.is_active();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_care_flag(key, v));
+                }
+            });
+        }
+        for (key, sp) in &win.care_spins {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let key = *key;
+            sp.connect_value_changed(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let v = s.value() as i64;
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_care_number(key, v));
+                }
+            });
+        }
+        {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            win.bedtime.connect_selected_notify(move |d| {
+                if guard.get() {
+                    return;
+                }
+                let hour = BEDTIME_HOURS[(d.selected() as usize).min(BEDTIME_HOURS.len() - 1)];
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_care_number("bedtimeHour", hour));
+                }
+            });
+        }
+
         // Position: saved spot or beside Momo.
         let size = win.panel.natural_size();
         let saved = {
@@ -357,6 +462,21 @@ impl SettingsWindow {
             let fallback = PERSONALITY.iter().find(|p| p.0 == *key).map(|p| p.3).unwrap_or(false);
             sw.set_active(b.flag(key, fallback));
         }
+        for (key, sw) in &self.care {
+            let fallback = CARE.iter().find(|c| c.0 == *key).map(|c| c.3).unwrap_or(false);
+            sw.set_active(b.flag(key, fallback));
+        }
+        for (key, sp) in &self.care_spins {
+            let (fallback, min, max) = CARE
+                .iter()
+                .filter_map(|c| c.4)
+                .find(|s| s.0 == *key)
+                .map(|s| (s.1, s.2, s.3))
+                .unwrap_or((60.0, 1.0, 240.0));
+            sp.set_value(b.care_minutes(key, fallback as u64, min as u64, max as u64) as f64);
+        }
+        let hour = b.bedtime_hour() as i64;
+        self.bedtime.set_selected(BEDTIME_HOURS.iter().position(|h| *h == hour).unwrap_or(4) as u32);
         self.updating.set(false);
         self.seen_rev.set(b.settings_rev);
     }

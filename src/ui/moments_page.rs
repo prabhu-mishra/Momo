@@ -4,6 +4,7 @@ use super::panel::{button, label, wrap_label};
 use super::Ctx;
 use crate::clock;
 use crate::memories::category_label;
+use crate::stats::{minutes_label, Day};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -29,6 +30,11 @@ pub struct MomentsPage {
     message: gtk::Label,
     pending: RefCell<Pending>,
     seen_rev: Cell<u64>,
+    streak: gtk::Label,
+    today: gtk::Label,
+    chart: gtk::DrawingArea,
+    week: Rc<RefCell<Vec<(&'static str, Day, bool)>>>,
+    seen_stats: Cell<u64>,
 }
 
 impl MomentsPage {
@@ -36,6 +42,30 @@ impl MomentsPage {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.set_valign(gtk::Align::Start);
         let body = &root;
+
+        // Your rhythm: streak, today, and this week as little bars.
+        let rhythm = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        rhythm.add_css_class("momo-section");
+        let rhead = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let rtitle = label("Your rhythm", "momo-heading");
+        rtitle.set_hexpand(true);
+        rhead.append(&rtitle);
+        let streak = label("", "momo-accent");
+        rhead.append(&streak);
+        rhythm.append(&rhead);
+        let today = label("", "momo-muted");
+        rhythm.append(&today);
+        let week: Rc<RefCell<Vec<(&'static str, Day, bool)>>> = Rc::new(RefCell::new(Vec::new()));
+        let chart = gtk::DrawingArea::new();
+        chart.set_content_height(74);
+        chart.set_hexpand(true);
+        {
+            let week = week.clone();
+            chart.set_draw_func(move |area, cr, w, h| draw_week(area, cr, w as f64, h as f64, &week.borrow()));
+        }
+        rhythm.append(&chart);
+        rhythm.append(&label("Bars: focus minutes · dots: tasks finished", "momo-tiny"));
+        body.append(&rhythm);
 
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let count = label("", "momo-heading");
@@ -103,6 +133,11 @@ impl MomentsPage {
             message,
             pending: RefCell::new(Pending::None),
             seen_rev: Cell::new(0),
+            streak,
+            today,
+            chart,
+            week,
+            seen_stats: Cell::new(0),
         });
 
         {
@@ -258,10 +293,89 @@ impl MomentsPage {
 
 impl MomentsPage {
     pub fn refresh(self: &Rc<Self>, ctx: &Rc<Ctx>) {
+        let stats_rev = ctx.brain.borrow().stats_rev + ctx.brain.borrow().tasks_rev;
+        if self.seen_stats.get() != stats_rev {
+            self.seen_stats.set(stats_rev);
+            let b = ctx.brain.borrow();
+            let key = clock::today_key();
+            let streak = b.stats.streak(&key);
+            let best = b.stats.best_streak();
+            self.streak.set_text(&match streak {
+                0 => "Start a streak today ✿".to_string(),
+                n => format!("🔥 {n}-day streak{}", if best > n { format!(" · best {best}") } else { String::new() }),
+            });
+            let day = b.stats.day(&key);
+            self.today.set_text(&format!(
+                "Today: {} task{} done · {} focus",
+                day.tasks,
+                if day.tasks == 1 { "" } else { "s" },
+                minutes_label(day.focus_min)
+            ));
+            *self.week.borrow_mut() = b.stats.week(&key);
+            self.chart.queue_draw();
+        }
         let rev = ctx.brain.borrow().memories_rev;
         if self.seen_rev.get() != rev {
             self.seen_rev.set(rev);
             self.rebuild(ctx);
         }
     }
+}
+
+fn draw_week(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, h: f64, week: &[(&'static str, Day, bool)]) {
+    if week.is_empty() {
+        return;
+    }
+    let max_focus = week.iter().map(|d| d.1.focus_min).max().unwrap_or(0).max(30) as f64;
+    let slot = w / week.len() as f64;
+    let bar_w = (slot * 0.42).min(26.0);
+    let base = h - 16.0;
+    let top = 14.0;
+    for (i, (name, day, is_today)) in week.iter().enumerate() {
+        let cx = slot * (i as f64 + 0.5);
+        // Track.
+        rounded(cr, cx - bar_w / 2.0, top, bar_w, base - top, 5.0);
+        cr.set_source_rgb(0.96, 0.91, 0.88);
+        let _ = cr.fill();
+        // Focus bar.
+        if day.focus_min > 0 {
+            let bh = ((day.focus_min as f64 / max_focus) * (base - top)).max(6.0);
+            rounded(cr, cx - bar_w / 2.0, base - bh, bar_w, bh, 5.0);
+            if *is_today {
+                cr.set_source_rgb(0.85, 0.57, 0.55);
+            } else {
+                cr.set_source_rgb(0.91, 0.72, 0.68);
+            }
+            let _ = cr.fill();
+        }
+        // Task dots above the bar (max 5, then a plus).
+        for n in 0..day.tasks.min(5) {
+            cr.arc(cx - 8.0 + n as f64 * 4.0, top - 7.0, 1.6, 0.0, std::f64::consts::TAU);
+        }
+        cr.set_source_rgb(0.64, 0.40, 0.41);
+        let _ = cr.fill();
+        // Weekday letter.
+        let layout = area.create_pango_layout(Some(name));
+        let mut font = gtk::pango::FontDescription::from_string("Sans Bold");
+        font.set_absolute_size(10.0 * gtk::pango::SCALE as f64);
+        layout.set_font_description(Some(&font));
+        let (_, ext) = layout.pixel_extents();
+        cr.move_to(cx - ext.width() as f64 / 2.0, base + 3.0);
+        if *is_today {
+            cr.set_source_rgb(0.64, 0.40, 0.41);
+        } else {
+            cr.set_source_rgb(0.56, 0.47, 0.44);
+        }
+        pangocairo::functions::show_layout(cr, &layout);
+    }
+}
+
+fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -std::f64::consts::FRAC_PI_2, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, std::f64::consts::FRAC_PI_2);
+    cr.arc(x + r, y + h - r, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
+    cr.arc(x + r, y + r, r, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2);
+    cr.close_path();
 }

@@ -72,11 +72,43 @@ The desktop image above is the full-screen companion view. The rest of the galle
 - **Offline sound effects:** short original chimes and pops for headpats, expressions, greetings, goodbyes, completed tasks, and finished timers. They're on by default at 45% volume; change this in Settings → General.
 - **Animation and roaming:** idle breathing, a walk cycle, a walk preview, optional autonomous roaming with adjustable speed, and Reduced Motion.
 - **Personality and dialogue:** optional pointer awareness, daily and welcome-back greetings, Hinglish dialogue, focus nudges, a daily summary, and memory callbacks.
-- **Settings Center:** General, Appearance, Behaviour, Personality, and Our Moments tabs in one compact window.
-- **Cozy Tasks:** Today, Upcoming (with a calendar), All Tasks, and History views. Tasks can have notes, priorities, and due dates/times. You can drag tasks to reorder them.
+- **Settings Center:** General, Appearance, Behaviour, Personality, Care, and Our Moments tabs in one compact window.
+- **Cozy Tasks:** Today, Upcoming (with a calendar), All Tasks, and History views. Tasks can have notes, priorities, and due dates/times, and every task shows a countdown ("in 3h", "tomorrow", "overdue"). You can drag tasks to reorder them.
+- **Quick add:** `momo --quick-add` pops up a one-line box from anywhere. It understands `today`, `tomorrow`/`kal`, weekdays, times like `17:30` or `5pm`, and `!` for high priority, e.g. `Submit report fri 5pm !`.
+- **Task reminders:** Momo speaks up 15 minutes before and when a timed task is due, and also sends a desktop notification.
+- **Care:** water, stretch, and 20-20-20 eye-break reminders that count only active time, a bedtime nudge after the hour you choose, and low-battery warnings at 20%, 10%, and 5%. Everything is configurable in Settings → Care.
+- **Away detection:** when you step away, Momo naps, pauses a Brake Time focus session, and restarts the break timers. When you're back she tells you how long you were gone. It uses the Wayland idle protocol, so a playing video doesn't count as away.
+- **Your rhythm:** focus minutes and finished tasks per day, a 🔥 streak, a weekly bar chart in Our Moments, and an automatic weekly recap saved as a moment. The daily greeting mentions your next deadline.
 - **Timers:** Countdown, Stopwatch, and Brake Time (pomodoro) with a fullscreen view. Timers keep running while hidden and recover from a restart using wall-clock time.
 - **Our Moments:** a local journal for your notes and for task, focus, and affinity milestones. It lives in its own Settings tab; `momo --open memories` jumps straight to it.
 - **Music Awareness:** shows the track and artist from any MPRIS player. Momo listens to D-Bus signals rather than polling, never controls playback, and never captures audio.
+
+## Status bar (Waybar)
+
+`momo status` prints one line of JSON (text, tooltip, class) and doesn't start the GUI. `momo status --watch` keeps running and prints a new line only when something changes. It works even when Momo isn't running.
+
+- **Text:** the running timer (`🍅 18:32`, `☕ 03:10`, `⏱ 12:00`), otherwise the number of tasks open today (`✿ 3`).
+- **Tooltip:** today's list, the next deadlines, and your rhythm.
+
+```jsonc
+// ~/.config/waybar/config
+"custom/momo": {
+  "exec": "momo status --watch",
+  "return-type": "json",
+  "on-click": "momo --open tasks",
+  "on-click-right": "momo --quick-add"
+}
+```
+
+CSS classes: `focus`, `shortBreak`, `longBreak`, `countdown`, `stopwatch`, `tasks`, `idle`.
+
+## Keybinds (Hyprland example)
+
+```ini
+bind = SUPER, T, exec, momo --quick-add
+bind = SUPER SHIFT, T, exec, momo --open tasks
+bind = SUPER, P, exec, momo --open timer
+```
 
 ## Why Rust
 
@@ -130,6 +162,8 @@ To update, run `git pull --ff-only` and then `./scripts/install.sh` again. Your 
 ```sh
 momo                 # start (a second launch is ignored: single instance)
 momo --quit          # ask the running Momo to say goodbye and exit
+momo --quick-add     # one-line box to add a task
+momo status --watch  # JSON for Waybar / any bar
 momo --open settings # open: menu, settings, tasks, timer, memories (bind it to a key!)
 cargo run --release  # run straight from a checkout
 ```

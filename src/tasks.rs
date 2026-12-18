@@ -1,6 +1,7 @@
 //! Cozy Tasks: offline task list stored as validated JSON in settings.ini.
 
 use crate::clock;
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike, Weekday};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -135,6 +136,125 @@ pub fn expiration_time(task: &Task) -> i64 {
 
 pub fn is_expired(task: &Task, now_ms: i64) -> bool {
     !task.completed && !task.due.is_empty() && now_ms >= expiration_time(task)
+}
+
+/// Epoch ms of a timed due date (`YYYY-MM-DD HH:MM`); `None` for date-only tasks.
+pub fn due_moment(task: &Task) -> Option<i64> {
+    (task.due.len() > 10).then(|| expiration_time(task)).filter(|ms| *ms > 0)
+}
+
+/// Short countdown for a due date: "in 25 min", "in 3h", "today", "tomorrow",
+/// "in 4 days", "overdue".
+pub fn due_relative(due: &str, now_ms: i64, today: NaiveDate) -> String {
+    let Some(date) = clock::parse_date_key(due) else { return String::new() };
+    let days = (date - today).num_days();
+    if due.len() > 10 {
+        let hour = due[11..13].parse().unwrap_or(0);
+        let minute = due[14..16].parse().unwrap_or(0);
+        let diff = clock::local_epoch_ms(date, hour, minute) - now_ms;
+        if diff < 0 {
+            return "overdue".into();
+        }
+        let minutes = (diff + 59_999) / 60_000;
+        if minutes < 60 {
+            return format!("in {minutes} min");
+        }
+        if days == 0 {
+            return format!("in {}h", (minutes + 30) / 60);
+        }
+    }
+    match days {
+        d if d < 0 => "overdue".into(),
+        0 => "today".into(),
+        1 => "tomorrow".into(),
+        d => format!("in {d} days"),
+    }
+}
+
+/// Parses a quick-add line such as "Submit report tomorrow 5pm !" into
+/// (title, due, priority). Recognised words are removed from the title:
+/// today/aaj, tomorrow/kal/tmr, weekday names, times (17:30, 5pm, 5:30pm,
+/// @9:00), and `!` / `!!` (high) or `!low`. With no date the task is for today
+/// (or tomorrow, when only a time that has already passed today is given).
+pub fn parse_quick(text: &str, now: NaiveDateTime) -> Result<(String, String, String), String> {
+    let today = now.date();
+    let mut date: Option<NaiveDate> = None;
+    let mut time: Option<(u32, u32)> = None;
+    let mut priority = "normal";
+    let mut words = Vec::new();
+    for word in text.split_whitespace() {
+        let lower = word.to_lowercase();
+        let w = lower.trim_start_matches('@');
+        if matches!(w, "!" | "!!" | "!high" | "!!!") {
+            priority = "high";
+        } else if w == "!low" {
+            priority = "low";
+        } else if matches!(w, "today" | "aaj") {
+            date = Some(today);
+        } else if matches!(w, "tomorrow" | "tmr" | "kal") {
+            date = today.succ_opt();
+        } else if let Some(wd) = weekday(w) {
+            let ahead = (wd.num_days_from_monday() as i64 - today.weekday().num_days_from_monday() as i64 + 7) % 7;
+            date = Some(today + chrono::Duration::days(ahead));
+        } else if let Some(t) = parse_time(w) {
+            time = Some(t);
+        } else {
+            words.push(word);
+        }
+    }
+    let title = words.join(" ");
+    if title.trim().is_empty() {
+        return Err("Give this task a little name first.".into());
+    }
+    let date = match (date, time) {
+        (Some(d), _) => d,
+        (None, Some((h, m))) if (h, m) <= (now.hour(), now.minute()) => today.succ_opt().unwrap_or(today),
+        _ => today,
+    };
+    let due = match time {
+        Some((h, m)) => format!("{} {:02}:{:02}", date.format("%Y-%m-%d"), h, m),
+        None => date.format("%Y-%m-%d").to_string(),
+    };
+    Ok((title, due, priority.to_string()))
+}
+
+fn weekday(w: &str) -> Option<Weekday> {
+    Some(match w {
+        "mon" | "monday" => Weekday::Mon,
+        "tue" | "tues" | "tuesday" => Weekday::Tue,
+        "wed" | "wednesday" => Weekday::Wed,
+        "thu" | "thurs" | "thursday" => Weekday::Thu,
+        "fri" | "friday" => Weekday::Fri,
+        "sat" | "saturday" => Weekday::Sat,
+        "sun" | "sunday" => Weekday::Sun,
+        _ => return None,
+    })
+}
+
+/// "17:30", "9:05", "5pm", "5:30pm", "10am".
+fn parse_time(w: &str) -> Option<(u32, u32)> {
+    let (body, suffix) = if let Some(b) = w.strip_suffix("am") {
+        (b, Some(false))
+    } else if let Some(b) = w.strip_suffix("pm") {
+        (b, Some(true))
+    } else {
+        (w, None)
+    };
+    if body.is_empty() || !body.chars().all(|c| c.is_ascii_digit() || c == ':') {
+        return None;
+    }
+    let (h, m) = match body.split_once(':') {
+        Some((h, m)) if m.len() == 2 => (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?),
+        Some(_) => return None,
+        None if suffix.is_some() => (body.parse::<u32>().ok()?, 0),
+        None => return None,
+    };
+    let h = match suffix {
+        Some(pm) if (1..=12).contains(&h) => (h % 12) + if pm { 12 } else { 0 },
+        Some(_) => return None,
+        None => h,
+    };
+    (h < 24 && m < 60).then_some((h, m))
 }
 
 impl Tasks {
@@ -436,5 +556,33 @@ mod tests {
     fn past_dates_rejected_for_new_tasks() {
         let mut t = Tasks::load("[]");
         assert!(t.save_task(None, "old", "", "normal", "2000-01-01", View::Upcoming).is_err());
+    }
+
+    #[test]
+    fn quick_add_parsing() {
+        let now = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap().and_hms_opt(14, 0, 0).unwrap(); // Saturday
+        let p = |t: &str| parse_quick(t, now).unwrap();
+        assert_eq!(p("Drink water"), ("Drink water".into(), "2026-12-19".into(), "normal".into()));
+        assert_eq!(p("Submit report tomorrow 5pm !"), ("Submit report".into(), "2026-12-20 17:00".into(), "high".into()));
+        assert_eq!(p("Gym mon @7:30"), ("Gym".into(), "2026-12-21 07:30".into(), "normal".into()));
+        assert_eq!(p("Call mom 13:00"), ("Call mom".into(), "2026-12-20 13:00".into(), "normal".into()));
+        assert_eq!(p("Quiz sat 12am !low"), ("Quiz".into(), "2026-12-19 00:00".into(), "low".into()));
+        assert_eq!(p("Kal padhai").1, "2026-12-20");
+        assert!(parse_quick("tomorrow 5pm", now).is_err());
+        // Numbers that are not times stay in the title.
+        assert_eq!(p("Read 20 pages").0, "Read 20 pages");
+    }
+
+    #[test]
+    fn relative_due_labels() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
+        let at = |h, m| clock::local_epoch_ms(today, h, m);
+        assert_eq!(due_relative("2026-12-19 18:30", at(18, 10), today), "in 20 min");
+        assert_eq!(due_relative("2026-12-19 18:30", at(14, 0), today), "in 5h");
+        assert_eq!(due_relative("2026-12-19 18:30", at(19, 0), today), "overdue");
+        assert_eq!(due_relative("2026-12-19", at(9, 0), today), "today");
+        assert_eq!(due_relative("2026-12-20 09:00", at(9, 0), today), "tomorrow");
+        assert_eq!(due_relative("2026-12-23", at(9, 0), today), "in 4 days");
+        assert_eq!(due_relative("2026-12-18", at(9, 0), today), "overdue");
     }
 }

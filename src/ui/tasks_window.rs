@@ -28,6 +28,7 @@ pub struct TasksWindow {
     progress_text: gtk::Label,
     progress: gtk::ProgressBar,
     progress_glyph: gtk::Label,
+    rhythm: gtk::Label,
     tabs: Vec<gtk::ToggleButton>,
     status: gtk::Label,
     today_bar: gtk::Box,
@@ -148,6 +149,8 @@ impl TasksWindow {
         let progress = gtk::ProgressBar::new();
         pcol.append(&progress_text);
         pcol.append(&progress);
+        let rhythm = label("", "momo-tiny");
+        pcol.append(&rhythm);
         progress_card.append(&pcol);
         let progress_glyph = label("♡", "momo-heart");
         progress_glyph.set_valign(gtk::Align::Center);
@@ -290,6 +293,7 @@ impl TasksWindow {
             progress_text,
             progress,
             progress_glyph,
+            rhythm,
             tabs,
             status,
             today_bar,
@@ -583,6 +587,11 @@ impl TasksWindow {
         self.progress_text.set_text(&format!("{done} of {total} tasks complete"));
         self.progress.set_fraction(if total > 0 { done as f64 / total as f64 } else { 0.0 });
         self.progress_glyph.set_text(if tasks.active_count() == 0 { "♡" } else { "✿\u{FE0E}" });
+        let mut rhythm = format!("{} done today · {}", tasks.completed_today(), b.rhythm_line());
+        if let Some((title, when)) = b.next_deadline() {
+            rhythm.push_str(&format!("\n⏳ Next: {title} — {when}"));
+        }
+        self.rhythm.set_text(&rhythm);
         self.status.set_text(&status);
         self.status.set_visible(!status.is_empty());
 
@@ -704,6 +713,10 @@ impl TasksWindow {
         meta.append(&label(priority_label(&t.priority), &format!("momo-priority-{}", t.priority)));
         if !t.due.is_empty() {
             meta.append(&label(&format!("Due {}", due_label(&t.due)), "momo-tiny"));
+            let when = crate::tasks::due_relative(&t.due, now_ms(), chrono::Local::now().date_naive());
+            let urgent = when == "overdue" || when.ends_with("min") || when.ends_with('h') || when == "today";
+            let chip = label(&when, if urgent { "momo-chip-urgent" } else { "momo-chip" });
+            meta.append(&chip);
         }
         col.append(&meta);
         row.append(&col);

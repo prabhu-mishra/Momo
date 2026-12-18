@@ -12,8 +12,11 @@ use crate::memories::Memories;
 use crate::settings::{parse_count, Settings};
 use crate::sound::Sound;
 use crate::tasks::{Tasks, View};
+use crate::stats::Stats;
 use crate::timer::{Timer, TimerEvent};
 use std::time::{Duration, Instant};
+
+mod care;
 
 pub const BASE_W: f64 = 300.0;
 pub const BASE_H: f64 = 340.0;
@@ -116,8 +119,13 @@ pub enum T {
     TimerExpiry,
     DeferredMilestones,
     DeferredPraise,
+    TaskReminder,
+    Water,
+    Stretch,
+    Eyes,
+    Bedtime,
 }
-const TIMER_COUNT: usize = T::DeferredPraise as usize + 1;
+const TIMER_COUNT: usize = T::Bedtime as usize + 1;
 const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Headpat,
     T::WelcomeBack,
@@ -145,6 +153,11 @@ const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::TimerExpiry,
     T::DeferredMilestones,
     T::DeferredPraise,
+    T::TaskReminder,
+    T::Water,
+    T::Stretch,
+    T::Eyes,
+    T::Bedtime,
 ];
 
 #[derive(Debug, Default)]
@@ -221,24 +234,28 @@ pub struct Panels {
     pub memories: bool,
     pub timer: bool,
     pub fullscreen: bool,
+    pub quick_add: bool,
 }
 
 pub struct Brain {
     pub settings: Settings,
     pub tasks: Tasks,
     pub memories: Memories,
+    pub stats: Stats,
     pub timer: Timer,
     dialogue: Dialogue,
     pub timers: Timers,
 
     // Output queues read by the UI after each event.
     pub sounds: Vec<Sound>,
+    pub notifications: Vec<(String, String)>,
     pub quit: bool,
     pub tasks_rev: u64,
     pub memories_rev: u64,
     pub timer_rev: u64,
     pub affinity_rev: u64,
     pub settings_rev: u64,
+    pub stats_rev: u64,
 
     // Geometry (work-area local, logical pixels).
     pub pet_x: f64,
@@ -310,6 +327,13 @@ pub struct Brain {
     recent_regions: Vec<usize>,
     recent_destinations: Vec<(f64, f64)>,
 
+    // Care: away detection and battery.
+    pub away: bool,
+    away_since_ms: i64,
+    paused_for_away: bool,
+    pub battery_percent: Option<f64>,
+    battery_warned: u8,
+
     reactive: Reactive,
 }
 
@@ -322,6 +346,7 @@ impl Brain {
         let tasks = Tasks::load(&settings.str_or("tasksJson", "[]"));
         let memories = Memories::load(&settings.str_or("memoriesJson", r#"{"version":1,"records":[]}"#));
         let timer = Timer::restore(&settings);
+        let stats = Stats::load(&settings.str_or("statsJson", "{}"));
         let pet_size = settings.str_or("petSize", "large").trim().to_lowercase();
         let size_fallback = match pet_size.as_str() {
             "small" => 0.6,
@@ -370,16 +395,19 @@ impl Brain {
             settings,
             tasks,
             memories,
+            stats,
             timer,
             dialogue: Dialogue::default(),
             timers: Timers::default(),
             sounds: Vec::new(),
+            notifications: Vec::new(),
             quit: false,
             tasks_rev: 1,
             memories_rev: 1,
             timer_rev: 1,
             affinity_rev: 1,
             settings_rev: 1,
+            stats_rev: 1,
             pet_x,
             pet_y,
             scale,
@@ -442,6 +470,11 @@ impl Brain {
             roam_session_deadline: None,
             recent_regions: Vec::new(),
             recent_destinations: Vec::new(),
+            away: false,
+            away_since_ms: 0,
+            paused_for_away: false,
+            battery_percent: None,
+            battery_warned: 0,
             reactive: Reactive::default(),
         };
         if join(&brain.milestones) != stored_text {
@@ -562,6 +595,7 @@ impl Brain {
     fn roaming_interaction_blocked(&self) -> bool {
         let p = self.panels;
         self.shutting_down
+            || self.away
             || self.walking
             || self.dragging
             || self.pointer_hovered
@@ -587,6 +621,7 @@ impl Brain {
     pub fn ambient_eligible(&self) -> bool {
         let p = self.panels;
         !self.shutting_down
+            && !self.away
             && !self.dragging
             && !self.walk_animation_active()
             && !self.pointer_hovered
@@ -799,6 +834,7 @@ impl Brain {
             }
             T::TaskClock => {
                 self.tasks_rev += 1;
+                self.check_weekly_recap();
                 self.timers.start(T::TaskClock, 60_000);
             }
             T::TimerExpiry => {
@@ -809,6 +845,9 @@ impl Brain {
             T::DeferredPraise => {
                 self.request(Category::TaskPraise);
             }
+            T::TaskReminder => self.fire_task_reminders(),
+            T::Water | T::Stretch | T::Eyes => self.fire_break(t),
+            T::Bedtime => self.fire_bedtime(),
         }
     }
 
@@ -830,6 +869,8 @@ impl Brain {
         let elapsed = previous.map(|p| now - p).filter(|e| *e <= ten_years);
         self.settings.set("lastSessionTimestampMs", now.to_string());
         self.show_welcome_back(elapsed);
+        self.check_weekly_recap();
+        self.schedule_all_care();
         self.reconcile();
     }
 
@@ -1488,6 +1529,9 @@ impl Brain {
             } else {
                 "Your task list is clear for today.".to_string()
             });
+            if let Some((title, when)) = self.next_deadline() {
+                line.push_str(&format!("\n⏳ Next deadline: {title} — {when}"));
+            }
             self.settings.set("lastDailyGreetingDate", today);
         }
         self.welcome_back_line = line.clone();
@@ -1549,9 +1593,10 @@ impl Brain {
         }
         if category == Category::DailySummary {
             line.push_str(&format!(
-                "\n{} completed · {} still open",
+                "\n{} completed · {} still open\n{}",
                 self.tasks.completed_today(),
-                self.tasks.for_view(View::Today, now_ms()).len()
+                self.tasks.for_view(View::Today, now_ms()).len(),
+                self.rhythm_line()
             ));
         }
         let dismissible = matches!(category, Category::FocusNudge | Category::DailySummary);
@@ -1674,6 +1719,7 @@ impl Brain {
         }
         self.play(Sound::Goodbye);
         self.shutting_down = true;
+        self.schedule_all_care();
         self.hide_interaction();
         self.panels.menu = false;
         self.panels.settings = false;
@@ -1909,10 +1955,24 @@ impl Brain {
         let json = self.tasks.to_json();
         self.settings.set("tasksJson", json);
         self.tasks_rev += 1;
+        self.schedule_task_reminders();
     }
 
     pub fn toggle_task(&mut self, id: &str) {
+        let today = clock::today_key();
+        let was_done_today = self
+            .tasks
+            .tasks
+            .iter()
+            .any(|t| t.id == id && t.completed && clock::same_local_day(t.completed_at, &today));
         let completed = self.tasks.toggle_completed(id);
+        if completed.is_some() {
+            self.stats.record_task(&today, 1);
+            self.persist_stats();
+        } else if was_done_today {
+            self.stats.record_task(&today, -1);
+            self.persist_stats();
+        }
         self.persist_tasks();
         if completed.is_some() {
             self.play(Sound::Task);
@@ -1946,6 +2006,7 @@ impl Brain {
     pub fn after_timer_change(&mut self, events: Vec<TimerEvent>) {
         self.timer.persist(&mut self.settings);
         self.timer_rev += 1;
+        self.record_timer_stats(&events);
         for event in events {
             self.play(Sound::Timer);
             self.request(Category::TimerComplete);
