@@ -190,6 +190,36 @@ checkbutton.momo-check check:checked { background-color: #d9928b; color: #fff; }
 }
 .momo-fullscreen button:hover { background-color: rgba(255, 247, 240, 0.22); }
 
+/* Compact hour/minute/second fields: number + small − + */
+.momo-card spinbutton.momo-hms {
+  padding: 0;
+  min-height: 30px;
+}
+.momo-card spinbutton.momo-hms > text {
+  font-family: monospace;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0 4px 0 10px;
+  min-width: 0;
+}
+.momo-card spinbutton.momo-hms > button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 18px;
+  min-height: 0;
+  padding: 0 3px;
+  margin: 0;
+  color: #a36568;
+  -gtk-icon-size: 12px;
+}
+.momo-card spinbutton.momo-hms > button:hover { background-color: #f9e9df; }
+.momo-card spinbutton.momo-hms > button:disabled { color: #e0cbc2; background: transparent; }
+
+.momo-card button.momo-mini { min-width: 24px; min-height: 24px; padding: 0 4px; border-radius: 8px; }
+
+.momo-card separator.momo-divider { background-color: #ecd3c6; min-height: 1px; margin: 2px 0; }
+
 /* Context menu */
 popover.momo-menu > contents {
   background-color: #fff7f0;

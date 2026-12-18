@@ -14,6 +14,8 @@ use std::time::Duration;
 fn spin(max: f64) -> gtk::SpinButton {
     let s = gtk::SpinButton::with_range(0.0, max, 1.0);
     s.set_wrap(false);
+    s.add_css_class("momo-hms");
+    s.set_width_chars(2);
     s.set_numeric(true);
     s.connect_output(|s| {
         s.set_text(&format!("{:02}", s.value() as i64));
@@ -132,8 +134,8 @@ impl TimerWindow {
             PanelOptions {
                 namespace: "momo-timer",
                 title: "Momo Timer",
-                subtitle: "Hiding this panel never stops a running timer",
-                width: 330,
+                subtitle: "",
+                width: 340,
                 icon: None,
             },
             move || {
@@ -145,6 +147,7 @@ impl TimerWindow {
         );
         let body = &panel.body;
         let (tab_box, tabs) = tab_row(&["Countdown", "Stopwatch", "Brake Time"]);
+        tab_box.set_homogeneous(true);
         body.append(&tab_box);
         let status = label("", "momo-muted");
         status.set_xalign(0.5);
@@ -160,6 +163,9 @@ impl TimerWindow {
         let sessions = label("", "momo-muted");
         sessions.set_xalign(0.5);
         body.append(&sessions);
+        let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
+        divider.add_css_class("momo-divider");
+        body.append(&divider);
 
         // Countdown controls.
         let countdown_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -187,6 +193,7 @@ impl TimerWindow {
         let pomo_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
         pomo_box.append(&label("BRAKE TIME PHASE LENGTH · H:M:S", "momo-caps"));
         let (phase_box, phase_tabs) = tab_row(&["Focus", "Short break", "Long break"]);
+        phase_box.set_homogeneous(true);
         pomo_box.append(&phase_box);
         let (prow, pomo_spins) = hms_row(true);
         pomo_box.append(&prow);
@@ -201,8 +208,10 @@ impl TimerWindow {
         let il = label("LONG BREAK AFTER FOCUS SESSIONS", "momo-caps");
         il.set_hexpand(true);
         let minus = button("−", false);
+        minus.add_css_class("momo-mini");
         let interval_label = label("4", "momo-heading");
         let plus = button("+", false);
+        plus.add_css_class("momo-mini");
         interval_row.append(&il);
         interval_row.append(&minus);
         interval_row.append(&interval_label);

@@ -66,6 +66,7 @@ impl Panel {
         subtitle.add_css_class("momo-subtitle");
         subtitle.set_xalign(0.0);
         titles.append(&title);
+        subtitle.set_visible(!opts.subtitle.is_empty());
         titles.append(&subtitle);
         header.append(&titles);
         let close = gtk::Button::with_label("×");
