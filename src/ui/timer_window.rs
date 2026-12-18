@@ -539,7 +539,7 @@ pub struct Fullscreen {
 impl Fullscreen {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Fullscreen> {
         let window = gtk::Window::builder().application(&ctx.app).decorated(false).build();
-        window.add_css_class("momo-transparent");
+        window.add_css_class("momo-fullscreen");
         window.init_layer_shell();
         window.set_namespace(Some("momo-fullscreen"));
         window.set_layer(Layer::Overlay);
@@ -551,7 +551,6 @@ impl Fullscreen {
         window.set_monitor(ctx.monitor.borrow().as_ref());
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
-        root.add_css_class("momo-fullscreen");
         root.set_valign(gtk::Align::Fill);
         root.set_halign(gtk::Align::Fill);
         let inner = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -561,16 +560,20 @@ impl Fullscreen {
         let caps = gtk::Label::new(Some("MOMO TIMER"));
         caps.add_css_class("momo-caps");
         let mode_label = gtk::Label::new(None);
+        mode_label.add_css_class("momo-fs-mode");
         let time = gtk::Label::new(Some("00:00"));
         time.add_css_class("momo-huge-time");
         let break_label = gtk::Label::new(None);
         break_label.add_css_class("momo-break");
         let progress = gtk::ProgressBar::new();
-        progress.set_size_request(420, -1);
+        progress.set_size_request(520, -1);
+        progress.set_margin_top(6);
+        progress.set_margin_bottom(10);
         progress.set_halign(gtk::Align::Center);
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         actions.set_halign(gtk::Align::Center);
         let toggle = gtk::Button::with_label("Start");
+        toggle.add_css_class("momo-primary");
         let reset = gtk::Button::with_label("Reset");
         let back = gtk::Button::with_label("Return");
         actions.append(&toggle);
@@ -652,16 +655,22 @@ impl Fullscreen {
         let t = &b.timer;
         let pomo = t.mode == Mode::Pomodoro;
         self.mode_label.set_text(&if pomo {
-            format!("Brake Time · {}", t.pomo_phase.label())
+            format!("BRAKE TIME · {}", t.pomo_phase.label().to_uppercase())
         } else {
-            "Countdown".to_string()
+            "COUNTDOWN".to_string()
         });
         self.time.set_text(&t.time_text());
         let text = b.break_text();
         self.break_label.set_text(if text.trim().is_empty() { "Take a Brake!" } else { text.trim() });
         self.break_label.set_visible(t.break_message_visible(t.mode));
-        self.progress.set_visible(pomo);
-        self.progress.set_fraction(t.pomo_progress());
+        let fraction = if pomo {
+            t.pomo_progress()
+        } else if t.duration_ms > 0 {
+            1.0 - t.remaining_ms() as f64 / t.duration_ms as f64
+        } else {
+            0.0
+        };
+        self.progress.set_fraction(fraction.clamp(0.0, 1.0));
         self.toggle.set_label(primary_action_label(&b));
     }
 }

@@ -194,23 +194,29 @@ checkbutton.momo-check check:checked { background-color: #d9928b; color: #fff; }
   color: #583b36;
 }
 
-.momo-fullscreen {
-  background-color: rgba(43, 29, 27, 0.92);
+window.momo-fullscreen {
+  background-color: #33231f;
 }
 .momo-fullscreen label { color: #fff3ea; }
+.momo-fullscreen .momo-caps { font-size: 12px; letter-spacing: 4px; color: #b9958b; }
+.momo-fullscreen .momo-fs-mode { font-size: 15px; font-weight: 700; letter-spacing: 3px; color: #e9d3c9; }
 .momo-fullscreen .momo-huge-time { font-family: monospace; font-size: 160px; font-weight: 800; color: #fff3ea; }
 .momo-fullscreen .momo-break { font-size: 34px; font-weight: 700; color: #f3c4b8; }
+.momo-fullscreen progressbar trough { background-color: rgba(255, 243, 234, 0.14); min-height: 8px; border-radius: 4px; border: none; }
+.momo-fullscreen progressbar progress { background-color: #d9928b; min-height: 8px; border-radius: 4px; border: none; }
 .momo-fullscreen button {
   background-image: none;
-  background-color: rgba(255, 247, 240, 0.12);
-  border: 1px solid rgba(255, 247, 240, 0.35);
+  background-color: rgba(255, 247, 240, 0.10);
+  border: 1px solid rgba(255, 247, 240, 0.25);
   border-radius: 14px;
   color: #fff3ea;
-  padding: 8px 22px;
+  padding: 8px 26px;
   font-weight: 700;
   box-shadow: none;
 }
-.momo-fullscreen button:hover { background-color: rgba(255, 247, 240, 0.22); }
+.momo-fullscreen button:hover { background-color: rgba(255, 247, 240, 0.20); }
+.momo-fullscreen button.momo-primary { background-color: #d9928b; border-color: #d9928b; color: #3a2622; }
+.momo-fullscreen button.momo-primary:hover { background-color: #e3a39c; }
 
 /* Compact hour/minute/second fields: number + small − + */
 .momo-card spinbutton.momo-hms {
