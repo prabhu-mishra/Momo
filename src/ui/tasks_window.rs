@@ -35,6 +35,7 @@ pub struct TasksWindow {
     upcoming_box: gtk::Box,
     calendar: gtk::Calendar,
     add_date_btn: gtk::Button,
+    sel_date: gtk::Label,
     past_note: gtk::Label,
     editor: gtk::Box,
     editor_title: gtk::Label,
@@ -117,7 +118,7 @@ impl TasksWindow {
                 namespace: "momo-tasks",
                 title: "Cozy Tasks",
                 subtitle: "A little plan for a softer day ♡   ·   Drag here to move",
-                width: 470,
+                width: 488,
                 icon: Some(mini_momo(ctx, 36, 52).upcast()),
             },
             move || {
@@ -148,14 +149,20 @@ impl TasksWindow {
         pcol.append(&progress_text);
         pcol.append(&progress);
         progress_card.append(&pcol);
-        let progress_glyph = label("♡", "momo-accent");
+        let progress_glyph = label("♡", "momo-heart");
+        progress_glyph.set_valign(gtk::Align::Center);
         progress_card.append(&progress_glyph);
         body.append(&progress_card);
 
         let (tab_box, tabs) = tab_row(&["Today", "Upcoming", "All Tasks", "History"]);
+        tab_box.set_homogeneous(true);
         body.append(&tab_box);
+
+        // Everything below the tabs lives in one fixed-height scrolling page,
+        // so the window keeps its size across views and with the editor open.
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 10);
         let status = wrap_label("", "momo-muted");
-        body.append(&status);
+        page.append(&status);
 
         // Today header.
         let today_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -165,7 +172,7 @@ impl TasksWindow {
         today_bar.append(&today_label);
         let add_today = button("Add task for today +", true);
         today_bar.append(&add_today);
-        body.append(&today_bar);
+        page.append(&today_bar);
 
         // Upcoming header with calendar.
         let upcoming_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -173,7 +180,12 @@ impl TasksWindow {
         upcoming_box.append(&calendar);
         let sel_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         sel_row.add_css_class("momo-section");
-        sel_row.append(&label("Selected date", "momo-tiny"));
+        let sel_col = gtk::Box::new(gtk::Orientation::Vertical, 1);
+        sel_col.set_valign(gtk::Align::Center);
+        sel_col.append(&label("Selected date", "momo-tiny"));
+        let sel_date = label("", "momo-heading");
+        sel_col.append(&sel_date);
+        sel_row.append(&sel_col);
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         sel_row.append(&spacer);
@@ -185,7 +197,7 @@ impl TasksWindow {
             "momo-warning",
         );
         upcoming_box.append(&past_note);
-        body.append(&upcoming_box);
+        page.append(&upcoming_box);
 
         // Editor.
         let editor = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -250,16 +262,16 @@ impl TasksWindow {
         editor.append(&actions);
         let error = wrap_label("", "momo-warning");
         editor.append(&error);
-        body.append(&editor);
+        page.append(&editor);
 
         // Task list.
         let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        page.append(&list);
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroller.set_propagate_natural_height(true);
-        scroller.set_max_content_height(340);
-        scroller.set_min_content_height(120);
-        scroller.set_child(Some(&list));
+        scroller.set_min_content_height(470);
+        scroller.set_max_content_height(470);
+        scroller.set_child(Some(&page));
         body.append(&scroller);
 
         let today = clock::today_key();
@@ -285,6 +297,7 @@ impl TasksWindow {
             upcoming_box,
             calendar,
             add_date_btn,
+            sel_date,
             past_note,
             editor,
             editor_title,
@@ -569,7 +582,7 @@ impl TasksWindow {
         let done = tasks.completed_count();
         self.progress_text.set_text(&format!("{done} of {total} tasks complete"));
         self.progress.set_fraction(if total > 0 { done as f64 / total as f64 } else { 0.0 });
-        self.progress_glyph.set_text(if tasks.active_count() == 0 { "♡" } else { "✿" });
+        self.progress_glyph.set_text(if tasks.active_count() == 0 { "♡" } else { "✿\u{FE0E}" });
         self.status.set_text(&status);
         self.status.set_visible(!status.is_empty());
 
@@ -578,6 +591,7 @@ impl TasksWindow {
         self.upcoming_box.set_visible(view == View::Upcoming);
         let past = selected < today;
         self.add_date_btn.set_label(&format!("Add {} +", clock::short_date_label(&selected)));
+        self.sel_date.set_text(&clock::long_date_label(&selected));
         self.add_date_btn.set_sensitive(!past);
         self.past_note.set_visible(view == View::Upcoming && past);
         self.editor.set_visible(editor_open);
@@ -676,6 +690,10 @@ impl TasksWindow {
         top.append(&title);
         let edit = button("Edit", false);
         let del = button("Delete", false);
+        for b in [&edit, &del] {
+            b.add_css_class("momo-small");
+            b.set_valign(gtk::Align::Start);
+        }
         top.append(&edit);
         top.append(&del);
         col.append(&top);
@@ -749,6 +767,10 @@ impl TasksWindow {
         top.append(&title);
         let main = button(primary, false);
         let del = button("Delete", false);
+        for b in [&main, &del] {
+            b.add_css_class("momo-small");
+            b.set_valign(gtk::Align::Start);
+        }
         top.append(&main);
         top.append(&del);
         card.append(&top);

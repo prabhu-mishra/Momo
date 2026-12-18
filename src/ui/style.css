@@ -19,7 +19,6 @@ window.momo-panel {
   font-size: 12px;
 }
 
-.momo-card label { color: #583b36; }
 
 .momo-title { font-size: 18px; font-weight: 800; color: #583b36; }
 .momo-subtitle { font-size: 11px; color: #806b63; }
@@ -137,9 +136,32 @@ button.momo-btn,
   border: 1px solid #ecd3c6;
   border-radius: 12px;
   color: #583b36;
+  padding: 4px 6px 6px 6px;
 }
-.momo-card calendar > grid > label.day-number:selected { background-color: #d9928b; color: #fff; border-radius: 8px; }
+.momo-card calendar > header { border: none; background: transparent; padding: 2px 0; }
+.momo-card calendar > header > label { font-weight: 800; font-size: 13px; color: #583b36; }
+.momo-card calendar > header > button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  color: #a36568;
+}
+.momo-card calendar > header > button:hover { background-color: #f9e9df; }
+.momo-card calendar > grid > label.day-name { font-size: 11px; font-weight: 700; color: #806b63; }
+.momo-card calendar > grid > label.day-number { padding: 4px; border-radius: 8px; color: #583b36; }
+.momo-card calendar > grid > label.day-number.other-month { color: #d4c1b9; }
+.momo-card calendar > grid > label.day-number:checked {
+  background-color: #f6dcd2;
+  color: #a36568;
+  font-weight: 800;
+}
+.momo-card calendar > grid > label.day-number:selected { background-color: #d9928b; color: #fff; font-weight: 800; }
 .momo-card calendar > grid > label.today { color: #a36568; font-weight: 800; }
+.momo-card calendar > grid > label.day-number:selected.today { color: #fff; }
 
 .momo-card list,
 .momo-card listview { background: transparent; }
@@ -215,6 +237,9 @@ checkbutton.momo-check check:checked { background-color: #d9928b; color: #fff; }
 }
 .momo-card spinbutton.momo-hms > button:hover { background-color: #f9e9df; }
 .momo-card spinbutton.momo-hms > button:disabled { color: #e0cbc2; background: transparent; }
+
+.momo-card button.momo-small { font-size: 11px; min-height: 24px; padding: 0 9px; border-radius: 8px; }
+.momo-heart { font-size: 22px; color: #cf8c88; }
 
 .momo-card button.momo-mini { min-width: 24px; min-height: 24px; padding: 0 4px; border-radius: 8px; }
 
