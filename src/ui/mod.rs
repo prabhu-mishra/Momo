@@ -6,7 +6,7 @@
 
 pub mod assets;
 pub mod bubble;
-pub mod memories_window;
+pub mod moments_page;
 pub mod panel;
 pub mod pet;
 pub mod settings_window;
@@ -34,7 +34,6 @@ pub struct Ctx {
     pub bubble: OnceCell<bubble::BubbleView>,
     settings_win: RefCell<Option<Rc<settings_window::SettingsWindow>>>,
     tasks_win: RefCell<Option<Rc<tasks_window::TasksWindow>>>,
-    memories_win: RefCell<Option<Rc<memories_window::MemoriesWindow>>>,
     timer_win: RefCell<Option<Rc<timer_window::TimerWindow>>>,
     fullscreen: RefCell<Option<Rc<timer_window::Fullscreen>>>,
     probes: RefCell<Vec<gtk::Window>>,
@@ -96,7 +95,6 @@ impl Ctx {
             bubble: OnceCell::new(),
             settings_win: RefCell::new(None),
             tasks_win: RefCell::new(None),
-            memories_win: RefCell::new(None),
             timer_win: RefCell::new(None),
             fullscreen: RefCell::new(None),
             probes: RefCell::new(Vec::new()),
@@ -279,7 +277,6 @@ impl Ctx {
 
         self.sync_window(&self.settings_win, panels.settings, settings_window::SettingsWindow::new);
         self.sync_window(&self.tasks_win, panels.tasks, tasks_window::TasksWindow::new);
-        self.sync_window(&self.memories_win, panels.memories, memories_window::MemoriesWindow::new);
         self.sync_window(&self.timer_win, panels.timer && !panels.fullscreen, timer_window::TimerWindow::new);
         self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
 

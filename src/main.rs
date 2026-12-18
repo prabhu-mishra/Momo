@@ -108,7 +108,10 @@ fn main() -> glib::ExitCode {
                     "settings" => p.settings = true,
                     "tasks" => p.tasks = true,
                     "timer" => p.timer = true,
-                    "memories" => p.memories = true,
+                    "memories" => {
+                        p.settings = true;
+                        p.memories = true;
+                    }
                     "menu" => p.menu = true,
                     _ => {}
                 })

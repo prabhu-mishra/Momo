@@ -1,6 +1,7 @@
 //! Settings Center: General, Appearance, Behaviour and Personality.
 
 use super::panel::{button, label, tab_row, wrap_label, Panel, PanelOptions};
+use super::moments_page::MomentsPage;
 use super::{initial_panel_position, Ctx, Window};
 use gtk::prelude::*;
 use std::cell::Cell;
@@ -18,6 +19,8 @@ const PERSONALITY: [(&str, &str, &str, bool); 9] = [
     ("memoryCallbacksEnabled", "Memory Callbacks", "Occasional callbacks to saved moments", false),
 ];
 
+const PAGES: [&str; 5] = ["General", "Appearance", "Behaviour", "Personality", "Our Moments"];
+
 pub struct SettingsWindow {
     panel: Panel,
     updating: Rc<Cell<bool>>,
@@ -32,6 +35,8 @@ pub struct SettingsWindow {
     reduced: gtk::Switch,
     flags: Vec<(&'static str, gtk::Switch)>,
     seen_rev: Cell<u64>,
+    tabs: Vec<gtk::ToggleButton>,
+    moments: Rc<MomentsPage>,
 }
 
 fn row(title: &str, detail: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
@@ -84,6 +89,7 @@ impl SettingsWindow {
                     ctx.act(|b| b.set_panel(|p| {
                         p.settings = false;
                         p.personality_page = false;
+                        p.memories = false;
                     }));
                 }
             },
@@ -97,13 +103,8 @@ impl SettingsWindow {
             },
         );
 
-        let (tabs, buttons) = tab_row(&["General", "Appearance", "Behaviour", "Personality"]);
-        let moments = button("Our Moments", false);
-        moments.add_css_class("momo-tab");
-        let nav = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        nav.append(&tabs);
-        nav.append(&moments);
-        panel.body.append(&nav);
+        let (tabs, buttons) = tab_row(&PAGES);
+        panel.body.append(&tabs);
 
         let stack = gtk::Stack::new();
         stack.set_vhomogeneous(false);
@@ -166,6 +167,10 @@ impl SettingsWindow {
         personality.append(&label("Changes save automatically", "momo-tiny"));
         stack.add_named(&personality, Some("Personality"));
 
+        // Our Moments
+        let moments = MomentsPage::new(ctx);
+        stack.add_named(&moments.root, Some("Our Moments"));
+
         // Fixed-height page area like the original: the window keeps its size
         // when switching tabs and long pages scroll.
         for page in [&general, &appearance, &behaviour] {
@@ -192,6 +197,8 @@ impl SettingsWindow {
             reduced,
             flags,
             seen_rev: Cell::new(0),
+            tabs: buttons.clone(),
+            moments,
         });
         win.load(ctx);
 
@@ -200,23 +207,19 @@ impl SettingsWindow {
         for (i, b) in buttons.iter().enumerate() {
             let stack = stack.clone();
             let weak = Rc::downgrade(ctx);
-            let name = ["General", "Appearance", "Behaviour", "Personality"][i];
+            let name = PAGES[i];
             b.connect_toggled(move |b| {
                 if !b.is_active() {
                     return;
                 }
                 stack.set_visible_child_name(name);
                 let personality = name == "Personality";
+                let moments = name == "Our Moments";
                 if let Some(ctx) = weak.upgrade() {
-                    ctx.act(move |br| br.panels.personality_page = personality);
-                }
-            });
-        }
-        {
-            let weak = Rc::downgrade(ctx);
-            moments.connect_clicked(move |_| {
-                if let Some(ctx) = weak.upgrade() {
-                    ctx.act(|b| b.set_panel(|p| p.memories = true));
+                    ctx.act(move |br| {
+                        br.panels.personality_page = personality;
+                        br.panels.memories = moments;
+                    });
                 }
             });
         }
@@ -364,6 +367,13 @@ impl Window for SettingsWindow {
         let rev = ctx.brain.borrow().settings_rev;
         if rev != self.seen_rev.get() {
             self.load(ctx);
+        }
+        self.moments.refresh(ctx);
+        // `momo --open memories` asks for the journal page.
+        let wants_moments = ctx.brain.borrow().panels.memories;
+        let moments_tab = &self.tabs[PAGES.len() - 1];
+        if wants_moments && !moments_tab.is_active() {
+            moments_tab.set_active(true);
         }
     }
 

@@ -72,10 +72,10 @@ The desktop image above is the full-screen companion view. The rest of the galle
 - **Offline sound effects:** short original chimes and pops for headpats, expressions, greetings, goodbyes, completed tasks, and finished timers. They're on by default at 45% volume; change this in Settings → General.
 - **Animation and roaming:** idle breathing, a walk cycle, a walk preview, optional autonomous roaming with adjustable speed, and Reduced Motion.
 - **Personality and dialogue:** optional pointer awareness, daily and welcome-back greetings, Hinglish dialogue, focus nudges, a daily summary, and memory callbacks.
-- **Settings Center:** General, Appearance, Behaviour, and Personality tabs, plus **Our Moments** to open the journal.
+- **Settings Center:** General, Appearance, Behaviour, Personality, and Our Moments tabs in one compact window.
 - **Cozy Tasks:** Today, Upcoming (with a calendar), All Tasks, and History views. Tasks can have notes, priorities, and due dates/times. You can drag tasks to reorder them.
 - **Timers:** Countdown, Stopwatch, and Brake Time (pomodoro) with a fullscreen view. Timers keep running while hidden and recover from a restart using wall-clock time.
-- **Our Moments:** a local journal for your notes and for task, focus, and affinity milestones.
+- **Our Moments:** a local journal for your notes and for task, focus, and affinity milestones. It lives in its own Settings tab; `momo --open memories` jumps straight to it.
 - **Music Awareness:** shows the track and artist from any MPRIS player. Momo listens to D-Bus signals rather than polling, never controls playback, and never captures audio.
 
 ## Why Rust

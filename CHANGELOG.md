@@ -12,6 +12,7 @@ Notable changes included in the first public preview are recorded here.
 - Sound effects are played with `pw-play`/`paplay` instead of Qt Multimedia.
 - Added `momo --quit`, `--settings-file`, a single-instance guard, and a graceful goodbye on SIGTERM/SIGINT.
 - Replaced the Python installer with `scripts/install.sh` and `scripts/uninstall.sh` (user-local, no root).
+- Our Moments is now a tab inside the Settings Center instead of a separate window.
 - Added unit tests for the brain, timers, tasks, memories, settings, and dialogue.
 
 ## v0.1.x (QML)

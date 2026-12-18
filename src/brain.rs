@@ -1678,6 +1678,7 @@ impl Brain {
         self.panels.menu = false;
         self.panels.settings = false;
         self.panels.personality_page = false;
+        self.panels.memories = false;
         self.panels.tasks = false;
         self.pending_task_praise = false;
         self.timers.stop(T::MusicBubble);

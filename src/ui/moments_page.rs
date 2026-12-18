@@ -1,7 +1,7 @@
-//! Our Moments: the local journal.
+//! Our Moments: the local journal, shown as a page in the Settings Center.
 
-use super::panel::{button, label, wrap_label, Panel, PanelOptions};
-use super::{initial_panel_position, Ctx, Window};
+use super::panel::{button, label, wrap_label};
+use super::Ctx;
 use crate::clock;
 use crate::memories::category_label;
 use gtk::prelude::*;
@@ -14,8 +14,8 @@ enum Pending {
     ClearAll,
 }
 
-pub struct MemoriesWindow {
-    panel: Panel,
+pub struct MomentsPage {
+    pub root: gtk::Box,
     count: gtk::Label,
     clear_all: gtk::Button,
     warning: gtk::Label,
@@ -31,35 +31,11 @@ pub struct MemoriesWindow {
     seen_rev: Cell<u64>,
 }
 
-impl MemoriesWindow {
-    pub fn new(ctx: &Rc<Ctx>) -> Rc<MemoriesWindow> {
-        let weak = Rc::downgrade(ctx);
-        let weak2 = Rc::downgrade(ctx);
-        let panel = Panel::new(
-            &ctx.app,
-            ctx.monitor.borrow().as_ref(),
-            PanelOptions {
-                namespace: "momo-moments",
-                title: "Our Moments",
-                subtitle: "Little things worth keeping close ♡   ·   Drag here to move",
-                width: 440,
-                icon: None,
-            },
-            move || {
-                if let Some(ctx) = weak.upgrade() {
-                    ctx.act(|b| b.set_panel(|p| p.memories = false));
-                }
-            },
-            move |x, y| {
-                if let Some(ctx) = weak2.upgrade() {
-                    ctx.act(move |b| {
-                        b.settings.set("memoryWindowX", x.to_string());
-                        b.settings.set("memoryWindowY", y.to_string());
-                    });
-                }
-            },
-        );
-        let body = &panel.body;
+impl MomentsPage {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<MomentsPage> {
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        root.set_valign(gtk::Align::Start);
+        let body = &root;
 
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let count = label("", "momo-heading");
@@ -89,15 +65,6 @@ impl MemoriesWindow {
         confirm.set_visible(false);
         body.append(&confirm);
 
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        let scroller = gtk::ScrolledWindow::new();
-        scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroller.set_propagate_natural_height(true);
-        scroller.set_min_content_height(160);
-        scroller.set_max_content_height(330);
-        scroller.set_child(Some(&list));
-        body.append(&scroller);
-
         let form = gtk::Box::new(gtk::Orientation::Vertical, 6);
         form.add_css_class("momo-section");
         form.append(&label("Save a personal moment", "momo-heading"));
@@ -118,8 +85,11 @@ impl MemoriesWindow {
         form.append(&frow);
         body.append(&form);
 
-        let win = Rc::new(MemoriesWindow {
-            panel,
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        body.append(&list);
+
+        let win = Rc::new(MomentsPage {
+            root: root.clone(),
             count,
             clear_all,
             warning,
@@ -185,14 +155,6 @@ impl MemoriesWindow {
             });
         }
 
-        let size = win.panel.natural_size();
-        let saved = {
-            let b = ctx.brain.borrow();
-            (b.settings.int_or("memoryWindowX", -1), b.settings.int_or("memoryWindowY", -1))
-        };
-        let (x, y) = initial_panel_position(ctx, saved, (size.0, size.1.max(520)), 260.0);
-        win.panel.place(x, y);
-        win.panel.window.present();
         win
     }
 
@@ -294,16 +256,12 @@ impl MemoriesWindow {
     }
 }
 
-impl Window for MemoriesWindow {
-    fn refresh(self: &Rc<Self>, ctx: &Rc<Ctx>) {
+impl MomentsPage {
+    pub fn refresh(self: &Rc<Self>, ctx: &Rc<Ctx>) {
         let rev = ctx.brain.borrow().memories_rev;
         if self.seen_rev.get() != rev {
             self.seen_rev.set(rev);
             self.rebuild(ctx);
         }
-    }
-
-    fn close(&self) {
-        self.panel.window.destroy();
     }
 }
