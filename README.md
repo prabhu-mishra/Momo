@@ -130,6 +130,7 @@ To update, run `git pull --ff-only` and then `./scripts/install.sh` again. Your 
 ```sh
 momo                 # start (a second launch is ignored: single instance)
 momo --quit          # ask the running Momo to say goodbye and exit
+momo --open settings # open a panel: settings, tasks, timer, memories (bind it to a key!)
 cargo run --release  # run straight from a checkout
 ```
 

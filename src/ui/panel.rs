@@ -188,7 +188,6 @@ pub fn button(text: &str, primary: bool) -> gtk::Button {
 /// A row of exclusive toggle buttons. Returns the buttons in order.
 pub fn tab_row(labels: &[&str]) -> (gtk::Box, Vec<gtk::ToggleButton>) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.set_homogeneous(true);
     let mut buttons: Vec<gtk::ToggleButton> = Vec::new();
     for text in labels {
         let b = gtk::ToggleButton::with_label(text);

@@ -76,7 +76,7 @@ impl SettingsWindow {
                 namespace: "momo-settings",
                 title: "Momo Settings",
                 subtitle: "A few little comforts",
-                width: 500,
+                width: 508,
                 icon: None,
             },
             move || {
@@ -99,8 +99,8 @@ impl SettingsWindow {
 
         let (tabs, buttons) = tab_row(&["General", "Appearance", "Behaviour", "Personality"]);
         let moments = button("Our Moments", false);
+        moments.add_css_class("momo-tab");
         let nav = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        tabs.set_hexpand(true);
         nav.append(&tabs);
         nav.append(&moments);
         panel.body.append(&nav);
@@ -164,15 +164,19 @@ impl SettingsWindow {
             flags.push((key, sw));
         }
         personality.append(&label("Changes save automatically", "momo-tiny"));
+        stack.add_named(&personality, Some("Personality"));
+
+        // Fixed-height page area like the original: the window keeps its size
+        // when switching tabs and long pages scroll.
+        for page in [&general, &appearance, &behaviour] {
+            page.set_valign(gtk::Align::Start);
+        }
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroller.set_min_content_height(300);
-        scroller.set_max_content_height(380);
-        scroller.set_propagate_natural_height(true);
-        scroller.set_child(Some(&personality));
-        stack.add_named(&scroller, Some("Personality"));
-
-        panel.body.append(&stack);
+        scroller.set_min_content_height(360);
+        scroller.set_max_content_height(360);
+        scroller.set_child(Some(&stack));
+        panel.body.append(&scroller);
 
         let win = Rc::new(SettingsWindow {
             panel,

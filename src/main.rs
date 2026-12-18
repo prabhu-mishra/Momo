@@ -25,9 +25,10 @@ const APP_ID: &str = "io.github.prabhu_mishra.Momo";
 fn print_help() {
     println!(
         "Momo {} — a cozy desktop companion\n\n\
-         Usage: momo [--quit] [--settings-file PATH] [--version]\n\n\
+         Usage: momo [--quit] [--open PANEL] [--settings-file PATH] [--version]\n\n\
          Options:\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
+         --open PANEL           Open settings, tasks, timer or memories\n  \
          --settings-file PATH   Use PATH instead of $XDG_CONFIG_HOME/momo/settings.ini\n  \
          --version              Print the version\n\n\
          Environment: MOMO_SETTINGS_FILE, MOMO_ASSETS, MOMO_MONITOR (connector, e.g. eDP-1)",
@@ -41,6 +42,13 @@ fn main() -> glib::ExitCode {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--quit" => quit_request = true,
+            "--open" => match args.next().as_deref() {
+                Some("settings" | "tasks" | "timer" | "memories") => {}
+                _ => {
+                    eprintln!("momo: --open needs one of: settings, tasks, timer, memories");
+                    return glib::ExitCode::FAILURE;
+                }
+            },
             "--settings-file" => match args.next() {
                 Some(path) => std::env::set_var("MOMO_SETTINGS_FILE", path),
                 None => {
@@ -88,16 +96,41 @@ fn main() -> glib::ExitCode {
     }
     app.add_action(&quit_action);
 
+    // "open" action: `momo --open settings|tasks|timer|memories` (handy for keybinds).
+    let open_action = gio::SimpleAction::new("open", Some(glib::VariantTy::STRING));
+    {
+        let slot = ctx_slot.clone();
+        open_action.connect_activate(move |_, param| {
+            let Some(ctx) = slot.borrow().clone() else { return };
+            let Some(which) = param.and_then(|p| p.str().map(str::to_owned)) else { return };
+            ctx.act(move |b| {
+                b.set_panel(|p| match which.as_str() {
+                    "settings" => p.settings = true,
+                    "tasks" => p.tasks = true,
+                    "timer" => p.timer = true,
+                    "memories" => p.memories = true,
+                    _ => {}
+                })
+            });
+        });
+    }
+    app.add_action(&open_action);
+
     {
         let slot = ctx_slot.clone();
         app.connect_command_line(move |app, cmd| {
-            let wants_quit = cmd.arguments().iter().any(|a| a.to_str() == Some("--quit"));
-            if wants_quit {
+            let args: Vec<String> = cmd.arguments().iter().filter_map(|a| a.to_str().map(str::to_owned)).collect();
+            if args.iter().any(|a| a == "--quit") {
                 app.activate_action("quit", None);
                 return glib::ExitCode::SUCCESS;
             }
             if slot.borrow().is_none() {
                 app.activate();
+            }
+            if let Some(i) = args.iter().position(|a| a == "--open") {
+                if let Some(which) = args.get(i + 1) {
+                    app.activate_action("open", Some(&which.to_variant()));
+                }
             }
             glib::ExitCode::SUCCESS
         });
@@ -145,7 +178,14 @@ fn main() -> glib::ExitCode {
         // A second process forwards --quit through the command line handler.
         return app.run_with_args(&["momo", "--quit"]);
     }
-    app.run_with_args(&["momo"])
+    // Forward --open to the primary instance (or handle it after startup).
+    let forwarded: Vec<String> = std::env::args()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .find(|w| w[0] == "--open")
+        .map(|w| vec!["momo".to_string(), "--open".to_string(), w[1].clone()])
+        .unwrap_or_else(|| vec!["momo".to_string()]);
+    app.run_with_args(&forwarded)
 }
 
 const fn libc_sigterm() -> i32 {

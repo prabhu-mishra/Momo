@@ -15,12 +15,13 @@ window.momo-panel {
   border: 1px solid #d9aa99;
   border-radius: 18px;
   color: #583b36;
-  padding: 16px;
+  padding: 14px 16px 16px 16px;
+  font-size: 12px;
 }
 
 .momo-card label { color: #583b36; }
 
-.momo-title { font-size: 20px; font-weight: 800; color: #583b36; }
+.momo-title { font-size: 18px; font-weight: 800; color: #583b36; }
 .momo-subtitle { font-size: 11px; color: #806b63; }
 .momo-heading { font-size: 13px; font-weight: 700; color: #583b36; }
 .momo-muted { font-size: 11px; color: #806b63; }
@@ -56,22 +57,43 @@ button.momo-btn,
 .momo-card button:active { background-color: #f4d9ca; }
 .momo-card button:disabled { color: #bfaaa1; background-color: #f8efe9; }
 
-.momo-card button.momo-primary,
-.momo-card togglebutton:checked,
-.momo-card button.momo-tab:checked {
+.momo-card button.momo-primary {
   background-color: #d9928b;
   border-color: #cf8580;
   color: #ffffff;
 }
 
+/* Compact tabs: soft highlight for the current page. */
+.momo-card button.momo-tab {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 10px;
+  min-height: 24px;
+  border-radius: 9px;
+  color: #806b63;
+}
+.momo-card button.momo-tab:checked {
+  background-color: #f2d9cd;
+  border-color: #d9aa99;
+  color: #583b36;
+  font-weight: 700;
+}
+.momo-card button.momo-tab:checked:hover { background-color: #efd2c4; }
+
 .momo-card button.momo-primary:hover { background-color: #cf8580; }
 
 .momo-card button.momo-close {
-  border-radius: 12px;
-  min-width: 26px;
-  padding: 2px 6px;
-  font-size: 15px;
+  background-color: transparent;
+  border-color: transparent;
+  border-radius: 8px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 400;
+  color: #806b63;
 }
+.momo-card button.momo-close:hover { background-color: #f9e9df; color: #583b36; }
 
 .momo-card button.flat {
   background-color: transparent;
@@ -99,6 +121,8 @@ button.momo-btn,
   border: 1px solid #d9b8ad;
 }
 .momo-card switch:checked { background-color: #cf8c88; }
+.momo-card switch { min-height: 20px; border-radius: 12px; }
+.momo-card switch slider { min-width: 18px; min-height: 18px; border-radius: 10px; }
 .momo-card switch slider { background-color: #fffaf7; border: none; box-shadow: none; }
 
 .momo-card scale trough { background-color: #f0e1d9; border: none; min-height: 6px; border-radius: 3px; }
