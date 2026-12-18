@@ -2,7 +2,19 @@
 
 Notable changes included in the first public preview are recorded here.
 
-## Unreleased
+## v0.2.0 — Rust rewrite
+
+- Rewrote Momo as a single native Rust binary on GTK 4 and gtk4-layer-shell, replacing Quickshell/QML. The features, dialogue, and the QSettings-compatible `settings.ini` format are all kept.
+- The pet now uses a small surface the size of the pet, moved by layer margins, instead of a full-screen overlay. Input is limited to her body.
+- Idle CPU is now 0%: every timer is driven by deadlines from a single GLib timeout, and animations run only while something moves. Floating notes repaint only their own layer.
+- Art is decoded lazily and downscaled to display size. Walk frames are released when Momo isn't walking. Panels are created when opened and destroyed when closed.
+- Music Awareness uses MPRIS D-Bus signals (debounced) instead of polling.
+- Sound effects are played with `pw-play`/`paplay` instead of Qt Multimedia.
+- Added `momo --quit`, `--settings-file`, a single-instance guard, and a graceful goodbye on SIGTERM/SIGINT.
+- Replaced the Python installer with `scripts/install.sh` and `scripts/uninstall.sh` (user-local, no root).
+- Added unit tests for the brain, timers, tasks, memories, settings, and dialogue.
+
+## v0.1.x (QML)
 
 ### Sound effects
 

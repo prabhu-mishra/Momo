@@ -1,0 +1,222 @@
+/* Momo's cozy palette. Loaded once for the whole app. */
+
+window.momo-transparent,
+window.momo-transparent > * {
+  background: transparent;
+  box-shadow: none;
+}
+
+window.momo-panel {
+  background: transparent;
+}
+
+.momo-card {
+  background-color: #fff7f0;
+  border: 1px solid #d9aa99;
+  border-radius: 18px;
+  color: #583b36;
+  padding: 16px;
+}
+
+.momo-card label { color: #583b36; }
+
+.momo-title { font-size: 20px; font-weight: 800; color: #583b36; }
+.momo-subtitle { font-size: 11px; color: #806b63; }
+.momo-heading { font-size: 13px; font-weight: 700; color: #583b36; }
+.momo-muted { font-size: 11px; color: #806b63; }
+.momo-tiny { font-size: 10px; color: #90786f; }
+.momo-accent { color: #a36568; font-weight: 700; }
+.momo-warning { color: #a85f5a; font-size: 11px; }
+.momo-caps { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: #b16f69; }
+
+.momo-section {
+  background-color: #fffaf7;
+  border: 1px solid #ecd3c6;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.momo-drag-handle { padding: 2px 0; }
+
+button.momo-btn,
+.momo-card button {
+  background-image: none;
+  background-color: #fffaf7;
+  border: 1px solid #e1c1b4;
+  border-radius: 10px;
+  color: #684b43;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 4px 12px;
+  min-height: 26px;
+  font-weight: 600;
+}
+
+.momo-card button:hover { background-color: #f9e9df; }
+.momo-card button:active { background-color: #f4d9ca; }
+.momo-card button:disabled { color: #bfaaa1; background-color: #f8efe9; }
+
+.momo-card button.momo-primary,
+.momo-card togglebutton:checked,
+.momo-card button.momo-tab:checked {
+  background-color: #d9928b;
+  border-color: #cf8580;
+  color: #ffffff;
+}
+
+.momo-card button.momo-primary:hover { background-color: #cf8580; }
+
+.momo-card button.momo-close {
+  border-radius: 12px;
+  min-width: 26px;
+  padding: 2px 6px;
+  font-size: 15px;
+}
+
+.momo-card button.flat {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.momo-card entry,
+.momo-card textview,
+.momo-card spinbutton {
+  background-color: #fffdfb;
+  border: 1px solid #e1c1b4;
+  border-radius: 10px;
+  color: #583b36;
+  box-shadow: none;
+}
+
+.momo-card textview text { background-color: #fffdfb; color: #583b36; }
+.momo-card textview { padding: 6px; }
+
+.momo-card entry:focus-within,
+.momo-card spinbutton:focus-within { border-color: #cf8c88; }
+
+.momo-card switch {
+  background-color: #f0e3dc;
+  border: 1px solid #d9b8ad;
+}
+.momo-card switch:checked { background-color: #cf8c88; }
+.momo-card switch slider { background-color: #fffaf7; border: none; box-shadow: none; }
+
+.momo-card scale trough { background-color: #f0e1d9; border: none; min-height: 6px; border-radius: 3px; }
+.momo-card scale highlight { background-color: #cf8c88; border-radius: 3px; }
+.momo-card scale slider { background-color: #fffaf7; border: 1px solid #bd7774; min-width: 16px; min-height: 16px; }
+
+.momo-card progressbar trough { background-color: #f0e1d9; min-height: 6px; border-radius: 3px; border: none; }
+.momo-card progressbar progress { background-color: #d9928b; min-height: 6px; border-radius: 3px; border: none; }
+
+.momo-card calendar {
+  background-color: #fffdfb;
+  border: 1px solid #ecd3c6;
+  border-radius: 12px;
+  color: #583b36;
+}
+.momo-card calendar > grid > label.day-number:selected { background-color: #d9928b; color: #fff; border-radius: 8px; }
+.momo-card calendar > grid > label.today { color: #a36568; font-weight: 800; }
+
+.momo-card list,
+.momo-card listview { background: transparent; }
+
+.momo-task {
+  background-color: #fffaf7;
+  border: 1px solid #ecd3c6;
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.momo-task.drop-target { border-color: #cf8c88; background-color: #fbeee6; }
+.momo-task-title { font-weight: 700; color: #583b36; }
+.momo-priority-high { color: #bf726d; font-size: 10px; font-weight: 700; }
+.momo-priority-normal { color: #b88675; font-size: 10px; font-weight: 700; }
+.momo-priority-low { color: #8b786f; font-size: 10px; font-weight: 700; }
+
+checkbutton.momo-check check {
+  background-color: #fffdfb;
+  border: 1px solid #cf8c88;
+  border-radius: 7px;
+  min-width: 18px;
+  min-height: 18px;
+}
+checkbutton.momo-check check:checked { background-color: #d9928b; color: #fff; }
+
+.momo-big-time {
+  font-family: monospace;
+  font-size: 46px;
+  font-weight: 700;
+  color: #583b36;
+}
+
+.momo-fullscreen {
+  background-color: rgba(43, 29, 27, 0.92);
+}
+.momo-fullscreen label { color: #fff3ea; }
+.momo-fullscreen .momo-huge-time { font-family: monospace; font-size: 160px; font-weight: 800; color: #fff3ea; }
+.momo-fullscreen .momo-break { font-size: 34px; font-weight: 700; color: #f3c4b8; }
+.momo-fullscreen button {
+  background-image: none;
+  background-color: rgba(255, 247, 240, 0.12);
+  border: 1px solid rgba(255, 247, 240, 0.35);
+  border-radius: 14px;
+  color: #fff3ea;
+  padding: 8px 22px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.momo-fullscreen button:hover { background-color: rgba(255, 247, 240, 0.22); }
+
+/* Context menu */
+popover.momo-menu > contents {
+  background-color: #fff7f0;
+  border: 1px solid #d9aa99;
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 6px 20px rgba(60, 35, 30, 0.25);
+}
+popover.momo-menu > arrow { background: transparent; border: none; }
+popover.momo-menu button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #684b43;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 8px;
+}
+popover.momo-menu button:hover { background-color: #f9e9df; }
+popover.momo-menu separator { background-color: #ecd3c6; margin: 4px 6px; min-height: 1px; }
+popover.momo-menu .momo-affection {
+  background-color: #fffaf7;
+  border: 1px solid #ecd3c6;
+  border-radius: 10px;
+  padding: 8px;
+  margin-bottom: 4px;
+}
+popover.momo-menu label { color: #583b36; }
+popover.momo-menu progressbar trough { background-color: #f0e1d9; min-height: 5px; border: none; border-radius: 3px; }
+popover.momo-menu progressbar progress { background-color: #d9928b; min-height: 5px; border: none; border-radius: 3px; }
+
+/* Speech bubble */
+.momo-bubble {
+  background-color: #fff7f0;
+  border: 1px solid #d9aa99;
+  border-radius: 13px;
+}
+.momo-bubble-title { color: #583b36; font-weight: 700; font-size: 17px; }
+.momo-bubble-title.now-playing { font-size: 13px; }
+.momo-bubble-text { color: #805e55; font-size: 12px; }
+.momo-bubble-text.dialogue { font-size: 14px; font-weight: 700; }
+.momo-bubble-text.now-playing { font-size: 10px; }
+button.momo-bubble-close {
+  background-color: #f9e9df;
+  background-image: none;
+  border: none;
+  border-radius: 10px;
+  min-width: 19px;
+  min-height: 19px;
+  padding: 0;
+  color: #805e55;
+  box-shadow: none;
+}
+button.momo-bubble-close:hover { background-color: #f4d9ca; }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Momo
+GenericName=Desktop Companion
+Comment=A cozy desktop companion for Wayland
+Exec=momo
+Icon=momo
+Terminal=false
+Categories=Utility;
+Keywords=pet;companion;tasks;timer;pomodoro;
+StartupNotify=false

@@ -1,0 +1,369 @@
+//! Settings Center: General, Appearance, Behaviour and Personality.
+
+use super::panel::{button, label, tab_row, wrap_label, Panel, PanelOptions};
+use super::{initial_panel_position, Ctx, Window};
+use gtk::prelude::*;
+use std::cell::Cell;
+use std::rc::Rc;
+
+const PERSONALITY: [(&str, &str, &str, bool); 9] = [
+    ("livingPersonalityEnabled", "Living Personality", "Occasional idle reactions", true),
+    ("pointerAwarenessEnabled", "Pointer Awareness", "Curious reaction on entry", true),
+    ("welcomeBackGreetingsEnabled", "Welcome-back Greetings", "Greeting on the next launch", true),
+    ("personalityDialogueEnabled", "Personality Dialogue", "Ordinary reaction and pat lines", true),
+    ("musicAwarenessEnabled", "Music Awareness", "Notes and now-playing bubble", true),
+    ("dailyGreetingsEnabled", "Daily Greeting", "A warm hello after time away", true),
+    ("focusNudgesEnabled", "Focus Nudges", "One gentle task reminder each day", false),
+    ("dailySummaryEnabled", "Daily Summary", "Show a recap from Momo's menu", false),
+    ("memoryCallbacksEnabled", "Memory Callbacks", "Occasional callbacks to saved moments", false),
+];
+
+pub struct SettingsWindow {
+    panel: Panel,
+    updating: Rc<Cell<bool>>,
+    sound_switch: gtk::Switch,
+    volume: gtk::Scale,
+    volume_label: gtk::Label,
+    scale: gtk::Scale,
+    scale_label: gtk::Label,
+    roaming: gtk::Switch,
+    speed: gtk::Scale,
+    speed_label: gtk::Label,
+    reduced: gtk::Switch,
+    flags: Vec<(&'static str, gtk::Switch)>,
+    seen_rev: Cell<u64>,
+}
+
+fn row(title: &str, detail: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    text.append(&label(title, "momo-heading"));
+    if !detail.is_empty() {
+        text.append(&wrap_label(detail, "momo-tiny"));
+    }
+    row.append(&text);
+    control.set_valign(gtk::Align::Center);
+    row.append(control);
+    row
+}
+
+fn section(title: &str, detail: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    b.add_css_class("momo-section");
+    b.append(&label(title, "momo-heading"));
+    if !detail.is_empty() {
+        b.append(&wrap_label(detail, "momo-muted"));
+    }
+    b
+}
+
+fn slider(min: f64, max: f64, step: f64) -> gtk::Scale {
+    let s = gtk::Scale::with_range(gtk::Orientation::Horizontal, min, max, step);
+    s.set_draw_value(false);
+    s.set_hexpand(true);
+    s
+}
+
+impl SettingsWindow {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<SettingsWindow> {
+        let weak = Rc::downgrade(ctx);
+        let weak2 = Rc::downgrade(ctx);
+        let panel = Panel::new(
+            &ctx.app,
+            ctx.monitor.borrow().as_ref(),
+            PanelOptions {
+                namespace: "momo-settings",
+                title: "Momo Settings",
+                subtitle: "A few little comforts",
+                width: 500,
+                icon: None,
+            },
+            move || {
+                if let Some(ctx) = weak.upgrade() {
+                    ctx.act(|b| b.set_panel(|p| {
+                        p.settings = false;
+                        p.personality_page = false;
+                    }));
+                }
+            },
+            move |x, y| {
+                if let Some(ctx) = weak2.upgrade() {
+                    ctx.act(move |b| {
+                        b.settings.set("settingsWindowX", x.to_string());
+                        b.settings.set("settingsWindowY", y.to_string());
+                    });
+                }
+            },
+        );
+
+        let (tabs, buttons) = tab_row(&["General", "Appearance", "Behaviour", "Personality"]);
+        let moments = button("Our Moments", false);
+        let nav = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        tabs.set_hexpand(true);
+        nav.append(&tabs);
+        nav.append(&moments);
+        panel.body.append(&nav);
+
+        let stack = gtk::Stack::new();
+        stack.set_vhomogeneous(false);
+        stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+        stack.set_transition_duration(120);
+
+        // General
+        let general = section(
+            "Window behaviour",
+            "Momo stays above regular windows. Settings open as a small floating panel and do not pause her.",
+        );
+        let sound_switch = gtk::Switch::new();
+        general.append(&row("Sound effects", "Tiny offline cues for pats, reactions, tasks, and timers.", &sound_switch));
+        let volume = slider(0.0, 1.0, 0.01);
+        let volume_label = label("45%", "momo-accent");
+        let vrow = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        vrow.append(&label("Volume", "momo-heading"));
+        vrow.append(&volume);
+        vrow.append(&volume_label);
+        general.append(&vrow);
+        stack.add_named(&general, Some("General"));
+
+        // Appearance
+        let appearance = section("Momo's size", "Artwork and interaction area scale together.");
+        let scale = slider(0.6, 1.25, 0.01);
+        let scale_label = label("100%", "momo-accent");
+        let reset = button("Reset", false);
+        let srow = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        srow.append(&label("60%", "momo-tiny"));
+        srow.append(&scale);
+        srow.append(&label("125%", "momo-tiny"));
+        srow.append(&scale_label);
+        srow.append(&reset);
+        appearance.append(&srow);
+        stack.add_named(&appearance, Some("Appearance"));
+
+        // Behaviour
+        let behaviour = section("Movement", "Momo wanders in short sessions and pauses whenever you interact.");
+        let roaming = gtk::Switch::new();
+        behaviour.append(&row("Autonomous roaming", "Short strolls around your desktop.", &roaming));
+        let speed = slider(30.0, 140.0, 1.0);
+        let speed_label = label("80 px/s", "momo-accent");
+        let sprow = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        sprow.append(&label("Walking speed", "momo-heading"));
+        sprow.append(&speed);
+        sprow.append(&speed_label);
+        behaviour.append(&sprow);
+        let reduced = gtk::Switch::new();
+        behaviour.append(&row("Reduced Motion", "Stops bobbing, bouncing, walking, and floating glyphs.", &reduced));
+        stack.add_named(&behaviour, Some("Behaviour"));
+
+        // Personality
+        let personality = section("Personality", "Choose how Momo responds and spends quiet moments.");
+        let mut flags = Vec::new();
+        for (key, title, detail, _) in PERSONALITY {
+            let sw = gtk::Switch::new();
+            personality.append(&row(title, detail, &sw));
+            flags.push((key, sw));
+        }
+        personality.append(&label("Changes save automatically", "momo-tiny"));
+        let scroller = gtk::ScrolledWindow::new();
+        scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        scroller.set_min_content_height(300);
+        scroller.set_max_content_height(380);
+        scroller.set_propagate_natural_height(true);
+        scroller.set_child(Some(&personality));
+        stack.add_named(&scroller, Some("Personality"));
+
+        panel.body.append(&stack);
+
+        let win = Rc::new(SettingsWindow {
+            panel,
+            updating: Rc::new(Cell::new(false)),
+            sound_switch,
+            volume,
+            volume_label,
+            scale,
+            scale_label,
+            roaming,
+            speed,
+            speed_label,
+            reduced,
+            flags,
+            seen_rev: Cell::new(0),
+        });
+        win.load(ctx);
+
+        // Navigation.
+        buttons[0].set_active(true);
+        for (i, b) in buttons.iter().enumerate() {
+            let stack = stack.clone();
+            let weak = Rc::downgrade(ctx);
+            let name = ["General", "Appearance", "Behaviour", "Personality"][i];
+            b.connect_toggled(move |b| {
+                if !b.is_active() {
+                    return;
+                }
+                stack.set_visible_child_name(name);
+                let personality = name == "Personality";
+                if let Some(ctx) = weak.upgrade() {
+                    ctx.act(move |br| br.panels.personality_page = personality);
+                }
+            });
+        }
+        {
+            let weak = Rc::downgrade(ctx);
+            moments.connect_clicked(move |_| {
+                if let Some(ctx) = weak.upgrade() {
+                    ctx.act(|b| b.set_panel(|p| p.memories = true));
+                }
+            });
+        }
+
+        // Controls.
+        let guard = win.updating.clone();
+        let w = Rc::downgrade(ctx);
+        let (sw, vol) = (win.sound_switch.clone(), win.volume.clone());
+        let on_sound = move || {
+            if guard.get() {
+                return;
+            }
+            let (enabled, v) = (sw.is_active(), vol.value());
+            if let Some(ctx) = w.upgrade() {
+                ctx.act(move |b| b.set_sound(enabled, v));
+            }
+        };
+        let on_sound = Rc::new(on_sound);
+        {
+            let f = on_sound.clone();
+            win.sound_switch.connect_active_notify(move |_| f());
+        }
+        {
+            let f = on_sound.clone();
+            let l = win.volume_label.clone();
+            win.volume.connect_value_changed(move |s| {
+                l.set_text(&format!("{}%", (s.value() * 100.0).round()));
+                f();
+            });
+        }
+        {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let l = win.scale_label.clone();
+            win.scale.connect_value_changed(move |s| {
+                l.set_text(&format!("{}%", (s.value() * 100.0).round()));
+                if guard.get() {
+                    return;
+                }
+                let v = s.value();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_scale(v));
+                }
+            });
+        }
+        {
+            let s = win.scale.clone();
+            reset.connect_clicked(move |_| s.set_value(1.0));
+        }
+        {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            win.roaming.connect_active_notify(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let v = s.is_active();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_roaming(v));
+                }
+            });
+        }
+        {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let l = win.speed_label.clone();
+            win.speed.connect_value_changed(move |s| {
+                l.set_text(&format!("{} px/s", s.value().round()));
+                if guard.get() {
+                    return;
+                }
+                let v = s.value();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_walking_speed(v));
+                }
+            });
+        }
+        {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            win.reduced.connect_active_notify(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let v = s.is_active();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| {
+                        if b.reduced_motion() != v {
+                            b.toggle_reduced_motion();
+                        }
+                    });
+                }
+            });
+        }
+        for (key, sw) in &win.flags {
+            let guard = win.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let key = *key;
+            sw.connect_active_notify(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let v = s.is_active();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.set_personality_flag(key, v));
+                }
+            });
+        }
+
+        // Position: saved spot or beside Momo.
+        let size = win.panel.natural_size();
+        let saved = {
+            let b = ctx.brain.borrow();
+            (b.settings.int_or("settingsWindowX", -1), b.settings.int_or("settingsWindowY", -1))
+        };
+        let (x, y) = initial_panel_position(ctx, saved, size, 230.0);
+        win.panel.place(x, y);
+        win.panel.window.present();
+        win
+    }
+
+    fn load(&self, ctx: &Ctx) {
+        let b = ctx.brain.borrow();
+        self.updating.set(true);
+        self.sound_switch.set_active(b.sound_enabled());
+        self.volume.set_value(b.sound_volume());
+        self.volume_label.set_text(&format!("{}%", (b.sound_volume() * 100.0).round()));
+        self.scale.set_value(b.scale);
+        self.scale_label.set_text(&format!("{}%", (b.scale * 100.0).round()));
+        self.roaming.set_active(b.roaming_enabled());
+        self.speed.set_value(b.walking_speed());
+        self.speed_label.set_text(&format!("{} px/s", b.walking_speed()));
+        self.reduced.set_active(b.reduced_motion());
+        for (key, sw) in &self.flags {
+            let fallback = PERSONALITY.iter().find(|p| p.0 == *key).map(|p| p.3).unwrap_or(false);
+            sw.set_active(b.flag(key, fallback));
+        }
+        self.updating.set(false);
+        self.seen_rev.set(b.settings_rev);
+    }
+}
+
+impl Window for SettingsWindow {
+    fn refresh(self: &Rc<Self>, ctx: &Rc<Ctx>) {
+        let rev = ctx.brain.borrow().settings_rev;
+        if rev != self.seen_rev.get() {
+            self.load(ctx);
+        }
+    }
+
+    fn close(&self) {
+        self.panel.window.destroy();
+    }
+}

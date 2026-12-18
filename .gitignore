@@ -32,3 +32,6 @@ secrets.json
 # Local editor backups.
 *.bak
 *.orig
+
+# Rust build output.
+/target/

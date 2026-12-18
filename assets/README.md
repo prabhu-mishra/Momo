@@ -2,7 +2,7 @@
 
 ## Sound effects
 
-`sounds/` contains the original short WAV cues used by `services/SoundEffects.qml`:
+`sounds/` contains the original short WAV cues used by `src/sound.rs`:
 
 ```text
 headpat.wav         soft, rising sparkle chime for headpats
@@ -28,14 +28,14 @@ Regenerate the files from the repository root with:
 python3 scripts/generate_sound_effects.py
 ```
 
-The runtime uses Qt Multimedia `SoundEffect` and local WAV paths. The effect
-players are created on first use; if Qt reports an unavailable audio output or
-an asset error, playback is skipped without interrupting Momo.
+At runtime Momo plays these with `pw-play` (PipeWire) or, as a fallback,
+`paplay`. Playback is throttled per cue and never blocks the UI. If neither
+player is available, Momo stays silent.
 
 ## Character artwork
 
 `expressions/` contains the canonical PNGs used by
-`components/MomoCharacter.qml`:
+`src/ui/pet.rs` (decoded lazily and downscaled to display size):
 
 ```text
 idle.png          <- source/Pastel Cat-Eared Hoodie Chibi Girl.png
@@ -77,7 +77,6 @@ the sheet, inspect its grid and alpha first, then update the documented hash
 and alignment offsets in the script.
 
 The six current expressions are complete PNG sprites in `expressions/`.
-States without a matching sprite use the Canvas fallback.
 Future expression PNGs belong in `expressions/`; keep their canvas dimensions,
 horizontal center, and foot anchor consistent. The walk PNGs are a separate
 test animation, not a layered character rig.

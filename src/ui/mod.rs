@@ -1,0 +1,387 @@
+//! GTK front-end. One shared [`Ctx`] owns the brain and every surface.
+//!
+//! Event flow: a widget callback calls [`Ctx::act`], which mutates the brain,
+//! re-evaluates its bindings and then [`Ctx::sync`]s the widgets. A single
+//! GLib timeout is armed for the brain's next deadline, so nothing polls.
+
+pub mod assets;
+pub mod bubble;
+pub mod memories_window;
+pub mod panel;
+pub mod pet;
+pub mod settings_window;
+pub mod tasks_window;
+pub mod timer_window;
+
+use crate::brain::Brain;
+use crate::mpris::Mpris;
+use crate::sound::SoundPlayer;
+use gtk::gdk;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
+use std::time::Instant;
+
+pub struct Ctx {
+    pub app: gtk::Application,
+    pub brain: RefCell<Brain>,
+    pub art: assets::ArtCache,
+    sound: RefCell<SoundPlayer>,
+    pub monitor: RefCell<Option<gdk::Monitor>>,
+    pub pet: OnceCell<pet::PetView>,
+    pub bubble: OnceCell<bubble::BubbleView>,
+    settings_win: RefCell<Option<Rc<settings_window::SettingsWindow>>>,
+    tasks_win: RefCell<Option<Rc<tasks_window::TasksWindow>>>,
+    memories_win: RefCell<Option<Rc<memories_window::MemoriesWindow>>>,
+    timer_win: RefCell<Option<Rc<timer_window::TimerWindow>>>,
+    fullscreen: RefCell<Option<Rc<timer_window::Fullscreen>>>,
+    probes: RefCell<Vec<gtk::Window>>,
+    probe_retire: Cell<Option<glib::SourceId>>,
+    area: Cell<(i32, i32)>,
+    mpris: RefCell<Option<Mpris>>,
+    syncing: Cell<bool>,
+    again: Cell<bool>,
+    armed: RefCell<Option<(Instant, glib::SourceId)>>,
+}
+
+pub fn load_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("style.css"));
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+/// Prefer an explicitly configured output, then the built-in panel, then the first.
+fn pick_monitor(preferred: &str) -> Option<gdk::Monitor> {
+    let display = gdk::Display::default()?;
+    let monitors: Vec<gdk::Monitor> = display
+        .monitors()
+        .iter::<gdk::Monitor>()
+        .filter_map(Result::ok)
+        .collect();
+    let connector = |m: &gdk::Monitor| m.connector().map(|c| c.to_string()).unwrap_or_default();
+    let preferred = preferred.trim();
+    if !preferred.is_empty() {
+        if let Some(m) = monitors.iter().find(|m| connector(m) == preferred) {
+            return Some(m.clone());
+        }
+    }
+    monitors
+        .iter()
+        .find(|m| connector(m).starts_with("eDP"))
+        .or_else(|| monitors.first())
+        .cloned()
+}
+
+impl Ctx {
+    pub fn new(app: &gtk::Application, brain: Brain) -> Rc<Ctx> {
+        let dir = assets::assets_dir();
+        let preferred = std::env::var("MOMO_MONITOR")
+            .ok()
+            .unwrap_or_else(|| brain.settings.str_or("monitor", ""));
+        Rc::new(Ctx {
+            app: app.clone(),
+            brain: RefCell::new(brain),
+            art: assets::ArtCache::new(&dir),
+            sound: RefCell::new(SoundPlayer::new(&dir)),
+            monitor: RefCell::new(pick_monitor(&preferred)),
+            pet: OnceCell::new(),
+            bubble: OnceCell::new(),
+            settings_win: RefCell::new(None),
+            tasks_win: RefCell::new(None),
+            memories_win: RefCell::new(None),
+            timer_win: RefCell::new(None),
+            fullscreen: RefCell::new(None),
+            probes: RefCell::new(Vec::new()),
+            probe_retire: Cell::new(None),
+            area: Cell::new((0, 0)),
+            mpris: RefCell::new(None),
+            syncing: Cell::new(false),
+            again: Cell::new(false),
+            armed: RefCell::new(None),
+        })
+    }
+
+    pub fn start(self: &Rc<Self>) {
+        self.create_area_probes();
+        let pet = pet::PetView::new(self);
+        let _ = self.pet.set(pet);
+        let bubble = bubble::BubbleView::new(self);
+        let _ = self.bubble.set(bubble);
+        {
+            let monitor = self.monitor.borrow().clone();
+            if let Some(m) = monitor {
+                let g = m.geometry();
+                // Until the probes report the work area, assume the full output.
+                self.brain.borrow_mut().set_area(g.width() as f64, g.height() as f64);
+            }
+        }
+        self.act(|b| b.begin_session());
+        if let Some(display) = gdk::Display::default() {
+            let ctx = Rc::downgrade(self);
+            display.monitors().connect_items_changed(move |_, _, _, _| {
+                if let Some(ctx) = ctx.upgrade() {
+                    ctx.monitors_changed();
+                }
+            });
+        }
+    }
+
+    fn monitors_changed(self: &Rc<Self>) {
+        let preferred = self.brain.borrow().settings.str_or("monitor", "");
+        let next = pick_monitor(&preferred);
+        let current = self.monitor.borrow().clone();
+        if next == current {
+            return;
+        }
+        *self.monitor.borrow_mut() = next.clone();
+        for probe in self.probes.borrow_mut().drain(..) {
+            probe.destroy();
+        }
+        self.create_area_probes();
+        if let Some(pet) = self.pet.get() {
+            pet.window.set_monitor(next.as_ref());
+        }
+        if let Some(bubble) = self.bubble.get() {
+            bubble.window.set_monitor(next.as_ref());
+        }
+    }
+
+    /// Two 1-pixel transparent strips report the compositor's usable work
+    /// area (respecting bars), without a full-screen surface.
+    fn create_area_probes(self: &Rc<Self>) {
+        let monitor = self.monitor.borrow().clone();
+        for horizontal in [true, false] {
+            let window = gtk::Window::builder().application(&self.app).decorated(false).build();
+            window.add_css_class("momo-transparent");
+            window.init_layer_shell();
+            window.set_namespace(Some("momo-probe"));
+            window.set_layer(Layer::Background);
+            window.set_keyboard_mode(KeyboardMode::None);
+            window.set_anchor(Edge::Top, true);
+            window.set_anchor(Edge::Left, true);
+            if horizontal {
+                window.set_anchor(Edge::Right, true);
+            } else {
+                window.set_anchor(Edge::Bottom, true);
+            }
+            window.set_monitor(monitor.as_ref());
+            window.set_default_size(1, 1);
+            let area = gtk::DrawingArea::new();
+            area.set_size_request(1, 1);
+            let ctx = Rc::downgrade(self);
+            area.connect_resize(move |_, w, h| {
+                let Some(ctx) = ctx.upgrade() else { return };
+                let (mut aw, mut ah) = ctx.area.get();
+                if horizontal {
+                    aw = w;
+                } else {
+                    ah = h;
+                }
+                ctx.area.set((aw, ah));
+                if aw > 1 && ah > 1 {
+                    ctx.act(move |b| b.set_area(aw as f64, ah as f64));
+                }
+                ctx.retire_probes_soon();
+            });
+            window.set_child(Some(&area));
+            window.connect_realize(|w| {
+                if let Some(surface) = w.surface() {
+                    surface.set_input_region(Some(&cairo::Region::create()));
+                }
+            });
+            window.present();
+            self.probes.borrow_mut().push(window);
+        }
+    }
+
+    /// Probe surfaces keep the compositor and GTK exchanging frames, so they
+    /// only live long enough to report the work area (recreated on monitor
+    /// changes).
+    fn retire_probes_soon(self: &Rc<Self>) {
+        if let Some(id) = self.probe_retire.take() {
+            id.remove();
+        }
+        let weak = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.probe_retire.set(None);
+                for probe in ctx.probes.borrow_mut().drain(..) {
+                    probe.destroy();
+                }
+            }
+        });
+        self.probe_retire.set(Some(id));
+    }
+
+    /// Mutate the brain and refresh the UI. Re-entrant calls are deferred.
+    pub fn act(self: &Rc<Self>, f: impl FnOnce(&mut Brain) + 'static) {
+        match self.brain.try_borrow_mut() {
+            Ok(mut brain) => {
+                f(&mut brain);
+                brain.reconcile();
+                drop(brain);
+                self.sync();
+            }
+            Err(_) => {
+                let ctx = self.clone();
+                glib::idle_add_local_once(move || ctx.act(f));
+            }
+        }
+    }
+
+    pub fn sync(self: &Rc<Self>) {
+        if self.syncing.get() {
+            self.again.set(true);
+            return;
+        }
+        self.syncing.set(true);
+        loop {
+            self.again.set(false);
+            self.sync_once();
+            if !self.again.get() {
+                break;
+            }
+        }
+        self.syncing.set(false);
+    }
+
+    fn sync_once(self: &Rc<Self>) {
+        let (sounds, quit, volume, panels, music_on) = {
+            let mut b = self.brain.borrow_mut();
+            let sounds: Vec<_> = b.sounds.drain(..).collect();
+            (sounds, b.quit, b.sound_volume(), b.panels, b.music_awareness() && !b.shutting_down)
+        };
+        {
+            let mut player = self.sound.borrow_mut();
+            player.reap();
+            for s in sounds {
+                player.play(s, volume);
+            }
+        }
+        if quit {
+            self.app.quit();
+            return;
+        }
+        if let Some(pet) = self.pet.get() {
+            pet.sync(self);
+        }
+        if let Some(bubble) = self.bubble.get() {
+            bubble.sync(self);
+        }
+
+        self.sync_window(&self.settings_win, panels.settings, settings_window::SettingsWindow::new);
+        self.sync_window(&self.tasks_win, panels.tasks, tasks_window::TasksWindow::new);
+        self.sync_window(&self.memories_win, panels.memories, memories_window::MemoriesWindow::new);
+        self.sync_window(&self.timer_win, panels.timer && !panels.fullscreen, timer_window::TimerWindow::new);
+        self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
+
+        let music_running = self.mpris.borrow().is_some();
+        if music_on && !music_running {
+            let ctx = Rc::downgrade(self);
+            *self.mpris.borrow_mut() = Mpris::start(move |playing, title, artist| {
+                if let Some(ctx) = ctx.upgrade() {
+                    ctx.act(move |b| b.set_music(playing, title, artist));
+                }
+            });
+        } else if !music_on && music_running {
+            self.mpris.borrow_mut().take();
+            self.act(|b| b.set_music(false, String::new(), String::new()));
+        }
+
+        self.arm_scheduler();
+    }
+
+    fn sync_window<W: Window>(
+        self: &Rc<Self>,
+        slot: &RefCell<Option<Rc<W>>>,
+        open: bool,
+        create: fn(&Rc<Ctx>) -> Rc<W>,
+    ) {
+        let existing = slot.borrow().clone();
+        match (open, existing) {
+            (true, Some(w)) => w.refresh(self),
+            (true, None) => {
+                let w = create(self);
+                *slot.borrow_mut() = Some(w.clone());
+                w.refresh(self);
+            }
+            (false, Some(w)) => {
+                slot.borrow_mut().take();
+                w.close();
+            }
+            (false, None) => {}
+        }
+    }
+
+    fn arm_scheduler(self: &Rc<Self>) {
+        let next = self.brain.borrow().timers.next_deadline();
+        let mut armed = self.armed.borrow_mut();
+        if armed.as_ref().map(|(t, _)| Some(*t)) == Some(next) {
+            return;
+        }
+        if let Some((_, id)) = armed.take() {
+            id.remove();
+        }
+        let Some(deadline) = next else { return };
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let ctx = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(wait, move || {
+            let Some(ctx) = ctx.upgrade() else { return };
+            ctx.armed.borrow_mut().take();
+            ctx.act(|b| b.tick());
+        });
+        *armed = Some((deadline, id));
+    }
+
+    /// Work area in logical pixels (falls back to the monitor size).
+    pub fn work_area(&self) -> (i32, i32) {
+        let b = self.brain.borrow();
+        (b.area_w as i32, b.area_h as i32)
+    }
+
+    pub fn shutdown(&self) {
+        self.mpris.borrow_mut().take();
+        if let Ok(mut b) = self.brain.try_borrow_mut() {
+            b.save_position();
+            b.settings.set("lastSessionTimestampMs", crate::clock::now_ms().to_string());
+            b.flush_settings();
+        }
+    }
+}
+
+/// Common interface of the lazily created panel windows. They are destroyed
+/// when closed so an idle Momo holds no hidden widget trees.
+pub trait Window {
+    fn refresh(self: &Rc<Self>, ctx: &Rc<Ctx>);
+    fn close(&self);
+}
+
+/// Place a panel beside Momo (or at its saved spot) inside the work area.
+pub fn initial_panel_position(ctx: &Ctx, saved: (i64, i64), size: (i32, i32), dx: f64) -> (i32, i32) {
+    let (aw, ah) = ctx.work_area();
+    if saved.0 >= 0 && saved.1 >= 0 {
+        return (
+            (saved.0 as i32).clamp(0, (aw - size.0).max(0)),
+            (saved.1 as i32).clamp(0, (ah - size.1).max(0)),
+        );
+    }
+    let b = ctx.brain.borrow();
+    let mut x = b.pet_x + dx * b.scale;
+    if x + size.0 as f64 > aw as f64 {
+        x = b.pet_x - size.0 as f64 - 12.0;
+    }
+    let y = b.pet_y + 20.0;
+    (
+        (x.round() as i32).clamp(0, (aw - size.0).max(0)),
+        (y.round() as i32).clamp(0, (ah - size.1).max(0)),
+    )
+}
+
