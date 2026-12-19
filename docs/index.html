@@ -139,7 +139,7 @@ h2 { font-size: clamp(30px, 4vw, 44px); color: var(--cocoa); }
 }
 .momo {
   position: absolute;
-  bottom: 18px;
+  bottom: 48px;
   right: 14%;
   width: clamp(190px, 22vw, 280px);
   aspect-ratio: 3 / 4;
@@ -168,7 +168,7 @@ h2 { font-size: clamp(30px, 4vw, 44px); color: var(--cocoa); }
 .bubble {
   position: absolute;
   right: calc(14% + clamp(190px, 22vw, 280px) - 8px);
-  bottom: 250px;
+  bottom: 280px;
   width: min(300px, 46vw);
   padding: 13px 16px 14px;
   background: var(--cream);
@@ -199,7 +199,7 @@ h2 { font-size: clamp(30px, 4vw, 44px); color: var(--cocoa); }
 .pat-count {
   position: absolute;
   right: 14%;
-  bottom: -6px;
+  bottom: 16px;
   width: clamp(190px, 22vw, 280px);
   text-align: center;
   font-size: 14px;
@@ -367,10 +367,11 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--c
   body { font-size: 17px; }
   .desk-inner { grid-template-columns: 1fr; padding-top: 80px; }
   .pitch { padding-bottom: 0; }
-  .stage { height: 420px; }
   .momo { right: 6%; }
   .pat-count { right: 6%; }
-  .bubble { right: calc(6% + clamp(190px, 22vw, 280px) - 8px); bottom: 200px; width: min(260px, 52vw); }
+  .stage { height: 470px; }
+  .bubble { right: 6%; bottom: 330px; width: min(300px, 88vw); }
+  .bubble::after { right: 70px; top: auto; bottom: -7px; transform: rotate(135deg); }
   .timeline::before { left: 17px; }
   .moment { grid-template-columns: 36px minmax(0, 1fr); }
   .moment time { grid-column: 2; grid-row: 1; text-align: left; padding: 0; }
@@ -486,19 +487,19 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--c
       <p class="lede">Right-click Momo and everything opens as a small floating panel next to her. Nothing takes over your screen.</p>
       <div class="shots">
         <figure class="s-tasks">
-          <img src="site/shots/tasks.webp" alt="Cozy Tasks window with a calendar and two tasks due today" loading="lazy" width="500" height="686">
+          <img src="site/shots/tasks.webp" alt="Cozy Tasks window with a calendar and two tasks due today" loading="lazy" width="484" height="670">
           <figcaption><strong>Cozy Tasks.</strong> Today, Upcoming with a calendar, All and History. Every task shows how long you have left.</figcaption>
         </figure>
         <figure class="s-care">
-          <img src="site/shots/care.webp" alt="Care settings with task reminder, water and stretch switches" loading="lazy" width="529" height="498">
+          <img src="site/shots/care.webp" alt="Care settings with task reminder, water and stretch switches" loading="lazy" width="512" height="482">
           <figcaption><strong>Care.</strong> Choose which reminders you want and how often.</figcaption>
         </figure>
         <figure class="s-rhythm">
-          <img src="site/shots/rhythm.webp" alt="Your rhythm card with a six-day streak and a weekly bar chart" loading="lazy" width="530" height="498">
+          <img src="site/shots/rhythm.webp" alt="Your rhythm card with a six-day streak and a weekly bar chart" loading="lazy" width="514" height="482">
           <figcaption><strong>Your rhythm.</strong> Focus minutes, finished tasks and your streak, with a weekly recap saved to Our Moments.</figcaption>
         </figure>
         <figure class="s-timer">
-          <img src="site/shots/timer.webp" alt="Momo Timer window showing a five minute countdown" loading="lazy" width="352" height="419">
+          <img src="site/shots/timer.webp" alt="Momo Timer window showing a five minute countdown" loading="lazy" width="336" height="402">
           <figcaption><strong>Timer.</strong> Countdown, stopwatch and Brake Time.</figcaption>
         </figure>
         <figure class="s-full">
@@ -506,7 +507,7 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--c
           <figcaption><strong>Fullscreen.</strong> For when the timer is the only thing that matters.</figcaption>
         </figure>
         <figure class="s-quick">
-          <img src="site/shots/quickadd.webp" alt="Quick add box with the example Submit report tomorrow 5pm" loading="lazy" width="476" height="132">
+          <img src="site/shots/quickadd.webp" alt="Quick add box with the example Submit report tomorrow 5pm" loading="lazy" width="456" height="112">
           <figcaption><strong>Quick add.</strong> One line, Enter, done.</figcaption>
         </figure>
       </div>

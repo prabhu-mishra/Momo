@@ -4,6 +4,8 @@
 
 Since v0.2.0 Momo is a single native **Rust** binary (GTK 4 + wlr-layer-shell). It replaces the original QML/Quickshell version and keeps the same features and settings file.
 
+**Website:** https://prabhu-mishra.github.io/Momo/
+
 <p align="center">
   <img src="docs/images/momo-desktop.png" alt="Momo standing on the desktop beside her flower-and-sword wallpaper" width="100%">
 </p>
