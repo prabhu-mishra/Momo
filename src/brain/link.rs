@@ -43,8 +43,20 @@ pub const MAX_CLIP: usize = 48 * 1024;
 /// A phone notification mirrored on the desktop.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PhoneNote {
-    Show { id: String, title: String, body: String },
+    Show { id: String, title: String, body: String, reply: bool },
     Withdraw { id: String },
+}
+
+/// What's needed to answer a phone notification from the PC.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhoneNoteInfo {
+    pub device: String,
+    pub key: String,
+    /// "Rahul · WhatsApp"
+    pub title: String,
+    pub text: String,
+    pub reply: bool,
+    pub at: i64,
 }
 
 fn default_alerts() -> String {
@@ -221,7 +233,9 @@ impl Brain {
             "notif" => self.link_phone_notification(id, msg),
             "notif_removed" => {
                 if let Some(key) = msg["key"].as_str() {
-                    self.phone_notes.push(PhoneNote::Withdraw { id: note_id(id, key) });
+                    let nid = note_id(id, key);
+                    self.phone_note_info.remove(&nid);
+                    self.phone_notes.push(PhoneNote::Withdraw { id: nid });
                 }
             }
             "clip" => {
@@ -231,6 +245,15 @@ impl Brain {
                     self.clip_out = Some(text.to_string());
                     // Pass it on to the other devices too (phone → PC → tablet).
                     self.link_broadcast_clip(Some(id));
+                }
+            }
+            "replied" => {
+                let to = msg["to"].as_str().unwrap_or("them");
+                if msg["ok"].as_bool() == Some(true) {
+                    self.show_interaction("↩ Reply sent ♡", &format!("To {to}"), 6, None, 4_000, false, true);
+                } else {
+                    let why = msg["message"].as_str().unwrap_or("The phone couldn't send it.");
+                    self.show_interaction("↩ Reply not sent", why, 3, None, 8_000, false, true);
                 }
             }
             "sync" => self.link_resend = true,
@@ -257,11 +280,61 @@ impl Brain {
             (false, true) => app.to_string(),
             _ => title.to_string(),
         };
-        self.phone_notes.push(PhoneNote::Show { id: note_id(id, key), title: clip(&head, 80), body: clip(text, 400) });
+        let reply = msg["reply"].as_bool().unwrap_or(false);
+        let nid = note_id(id, key);
+        if self.phone_note_info.len() >= 100 {
+            if let Some(old) = self.phone_note_info.iter().min_by_key(|(_, i)| i.at).map(|(k, _)| k.clone()) {
+                self.phone_note_info.remove(&old);
+            }
+        }
+        self.phone_note_info.insert(
+            nid.clone(),
+            PhoneNoteInfo {
+                device: id.to_string(),
+                key: key.to_string(),
+                title: clip(&head, 80),
+                text: clip(text, 400),
+                reply,
+                at: crate::clock::now_ms(),
+            },
+        );
+        self.phone_notes.push(PhoneNote::Show { id: nid, title: clip(&head, 80), body: clip(text, 400), reply });
         if !self.panels.fullscreen && self.flag("linkNotificationBubbles", true) {
             let who = if title.is_empty() { app } else { title };
             self.show_interaction(&format!("📱 {}", clip(who, 40)), &clip(text, 120), 6, None, 7_000, false, true);
         }
+    }
+
+    /// Opens the reply box for a phone notification (its "Reply" button).
+    pub fn open_phone_reply(&mut self, note: &str) {
+        if self.phone_note_info.get(note).is_some_and(|i| i.reply) {
+            self.phone_reply_to = Some(note.to_string());
+            self.set_panel(|p| p.phone_reply = true);
+        }
+    }
+
+    pub fn phone_reply_target(&self) -> Option<PhoneNoteInfo> {
+        self.phone_reply_to.as_ref().and_then(|n| self.phone_note_info.get(n)).cloned()
+    }
+
+    /// Sends the reply typed on the PC to the phone, which answers the
+    /// notification the way its own reply box would.
+    pub fn send_phone_reply(&mut self, text: &str) -> Result<(), String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Type a reply first.".into());
+        }
+        let Some(info) = self.phone_reply_target() else {
+            return Err("That notification is gone.".into());
+        };
+        if !self.link_online.contains(&info.device) {
+            return Err(format!("{} is offline.", self.device_name(&info.device)));
+        }
+        let msg = json!({ "type": "reply", "key": info.key, "text": text.chars().take(2000).collect::<String>() });
+        self.link_outbox.push((info.device, msg.to_string()));
+        self.phone_reply_to = None;
+        self.set_panel(|p| p.phone_reply = false);
+        Ok(())
     }
 
     /// The PC clipboard changed (copied on the PC, or set from a device).
@@ -480,12 +553,25 @@ mod tests {
         b.link_outbox.clear();
 
         b.link_message("phone", &json!({ "type": "notif", "key": "0|com.whatsapp|1", "appName": "WhatsApp", "title": "Rahul", "text": "kal milte hai" }));
-        let PhoneNote::Show { id, title, body } = b.phone_notes.remove(0) else { panic!("expected a notification") };
-        assert_eq!((title.as_str(), body.as_str()), ("Rahul · WhatsApp", "kal milte hai"));
+        let PhoneNote::Show { id, title, body, reply } = b.phone_notes.remove(0) else { panic!("expected a notification") };
+        assert_eq!((title.as_str(), body.as_str(), reply), ("Rahul · WhatsApp", "kal milte hai", false));
         b.link_message("phone", &json!({ "type": "notif_removed", "key": "0|com.whatsapp|1" }));
         assert_eq!(b.phone_notes.pop(), Some(PhoneNote::Withdraw { id }));
         b.link_message("phone", &json!({ "type": "notif", "key": "x", "title": "", "text": "" }));
         assert!(b.phone_notes.is_empty());
+
+        // Reply from the PC.
+        b.link_message("phone", &json!({ "type": "notif", "key": "k2", "appName": "WhatsApp", "title": "Rahul", "text": "aaja", "reply": true }));
+        let Some(PhoneNote::Show { id, reply: true, .. }) = b.phone_notes.pop() else { panic!("expected a replyable note") };
+        b.open_phone_reply(&id);
+        assert!(b.panels.phone_reply);
+        assert!(b.send_phone_reply("  ").is_err());
+        b.link_outbox.clear();
+        b.send_phone_reply("aa raha hu").unwrap();
+        assert!(!b.panels.phone_reply);
+        let (to, sent) = b.link_outbox.pop().unwrap();
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!((to.as_str(), sent["key"].as_str(), sent["text"].as_str()), ("phone", Some("k2"), Some("aa raha hu")));
 
         // Phone → PC clipboard, passed on to the tablet only.
         b.link_message("phone", &json!({ "type": "clip", "text": "hello" }));

@@ -239,6 +239,8 @@ pub struct Panels {
     pub timer: bool,
     pub fullscreen: bool,
     pub quick_add: bool,
+    /// The box for replying to a phone notification.
+    pub phone_reply: bool,
 }
 
 pub struct Brain {
@@ -348,6 +350,10 @@ pub struct Brain {
     /// Text a device copied, to put on the PC clipboard.
     pub clip_out: Option<String>,
     link_last_clip: String,
+    /// Phone notifications on the desktop, by notification id.
+    pub(crate) phone_note_info: std::collections::HashMap<String, link::PhoneNoteInfo>,
+    /// The notification the reply box answers.
+    pub phone_reply_to: Option<String>,
     pub link_online: std::collections::HashSet<String>,
     /// Pairing code and when it stops working (epoch ms).
     pub link_pairing: Option<(String, i64)>,
@@ -504,6 +510,8 @@ impl Brain {
             phone_notes: Vec::new(),
             clip_out: None,
             link_last_clip: String::new(),
+            phone_note_info: Default::default(),
+            phone_reply_to: None,
             link_online: Default::default(),
             link_pairing: None,
             link_rev: 0,

@@ -200,6 +200,18 @@ fn main() -> glib::ExitCode {
     }
     app.add_action(&open_action);
 
+    // "phone-reply": the Reply button on a phone notification.
+    let reply_action = gio::SimpleAction::new("phone-reply", Some(glib::VariantTy::STRING));
+    {
+        let slot = ctx_slot.clone();
+        reply_action.connect_activate(move |_, param| {
+            let Some(ctx) = slot.borrow().clone() else { return };
+            let Some(id) = param.and_then(|p| p.str().map(str::to_owned)) else { return };
+            ctx.act(move |b| b.open_phone_reply(&id));
+        });
+    }
+    app.add_action(&reply_action);
+
     {
         let slot = ctx_slot.clone();
         app.connect_command_line(move |app, cmd| {

@@ -11,6 +11,7 @@ pub mod devices_page;
 pub mod moments_page;
 pub mod panel;
 pub mod pet;
+pub mod phone_reply;
 pub mod quick_add;
 pub mod settings_window;
 pub mod tasks_window;
@@ -43,6 +44,7 @@ pub struct Ctx {
     timer_win: RefCell<Option<Rc<timer_window::TimerWindow>>>,
     fullscreen: RefCell<Option<Rc<timer_window::Fullscreen>>>,
     quick_win: RefCell<Option<Rc<quick_add::QuickAdd>>>,
+    reply_win: RefCell<Option<Rc<phone_reply::PhoneReply>>>,
     idle: RefCell<Option<Idle>>,
     battery: RefCell<Option<Battery>>,
     calendar_busy: Cell<bool>,
@@ -113,6 +115,7 @@ impl Ctx {
             timer_win: RefCell::new(None),
             fullscreen: RefCell::new(None),
             quick_win: RefCell::new(None),
+            reply_win: RefCell::new(None),
             idle: RefCell::new(None),
             battery: RefCell::new(None),
             calendar_busy: Cell::new(false),
@@ -484,9 +487,13 @@ impl Ctx {
             }
             for note in phone_notes {
                 match note {
-                    crate::brain::link::PhoneNote::Show { id, title, body } => {
+                    crate::brain::link::PhoneNote::Show { id, title, body, reply } => {
                         let n = gio::Notification::new(&title);
                         n.set_body(Some(&body));
+                        if reply {
+                            n.add_button_with_target_value("Reply", "app.phone-reply", Some(&id.to_variant()));
+                            n.set_default_action_and_target_value("app.phone-reply", Some(&id.to_variant()));
+                        }
                         self.app.send_notification(Some(&id), &n);
                     }
                     crate::brain::link::PhoneNote::Withdraw { id } => self.app.withdraw_notification(&id),
@@ -526,6 +533,7 @@ impl Ctx {
         self.sync_window(&self.timer_win, panels.timer && !panels.fullscreen, timer_window::TimerWindow::new);
         self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
         self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
+        self.sync_window(&self.reply_win, panels.phone_reply, phone_reply::PhoneReply::new);
         self.sync_watchers(idle_ms, battery_on);
         self.sync_calendars();
         self.sync_link();
