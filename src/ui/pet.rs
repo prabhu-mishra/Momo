@@ -76,8 +76,54 @@ enum Drive {
     Fast,
 }
 
+/// A little effect floating around Momo: hearts on a headpat, sparkles when
+/// she's happy, an anger mark when she pouts, a "?" when she's curious.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum FxKind {
+    Heart,
+    Sparkle,
+    Anger,
+    Question,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Particle {
+    kind: FxKind,
+    start: Instant,
+    /// Delay before it appears, ms.
+    delay: f64,
+    /// Lifetime after the delay, ms.
+    life: f64,
+    /// Start position in character space (270×320), and drift per second.
+    x: f64,
+    y: f64,
+    vx: f64,
+    vy: f64,
+    size: f64,
+    /// Sway phase, so hearts don't move in lockstep.
+    phase: f64,
+}
+
+impl Particle {
+    fn alive(&self) -> bool {
+        self.start.elapsed().as_secs_f64() * 1000.0 < self.delay + self.life
+    }
+}
+
+/// Tiny deterministic noise (no RNG crate needed for a few hearts).
+fn jitter(seed: &mut u64) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed % 10_000) as f64 / 10_000.0
+}
+
 struct Anim {
     epoch: Instant,
+    /// The squash-and-stretch on a headpat.
+    squish_start: Option<Instant>,
+    particles: Vec<Particle>,
+    seed: u64,
     bounce_start: Option<Instant>,
     scale_from: f64,
     scale_to: f64,
@@ -176,6 +222,9 @@ impl PetView {
             visual: Cell::new(None),
             anim: RefCell::new(Anim {
                 epoch: Instant::now(),
+                squish_start: None,
+                particles: Vec::new(),
+                seed: 0x9E37_79B9_7F4A_7C15 ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1,
                 bounce_start: None,
                 scale_from: 1.0,
                 scale_to: 1.0,
@@ -411,6 +460,24 @@ impl PetView {
             if !visual.walk && prev.is_some_and(|p| p.walk) {
                 ctx.art.drop_walk_frames();
             }
+            if !visual.reduced && !visual.walk && !visual.dragging && !visual.shutting {
+                let reacted = prev.is_none_or(|p| p.reaction_id != visual.reaction_id);
+                let entered = prev.is_none_or(|p| p.expr != visual.expr);
+                match visual.expr {
+                    Expr::Headpat if reacted || entered => {
+                        a.squish_start = Some(Instant::now());
+                        Self::spawn(&mut a, FxKind::Heart);
+                    }
+                    Expr::Happy if reacted || entered => Self::spawn(&mut a, FxKind::Sparkle),
+                    Expr::Pout if entered => Self::spawn(&mut a, FxKind::Anger),
+                    Expr::Curious if entered => Self::spawn(&mut a, FxKind::Question),
+                    _ => {}
+                }
+            }
+            if visual.reduced {
+                a.particles.clear();
+                a.squish_start = None;
+            }
             let glyphs_before = prev.is_some_and(|p| p.sleep_glyphs() || p.music);
             if (visual.sleep_glyphs() || visual.music) && !glyphs_before {
                 a.glyph_start = Instant::now();
@@ -424,6 +491,70 @@ impl PetView {
         }
         self.update_drive(ctx);
         self.sync_menu(ctx, menu_open);
+    }
+
+    fn spawn(a: &mut Anim, kind: FxKind) {
+        let now = Instant::now();
+        a.particles.retain(|p| p.alive() && p.kind != kind);
+        let mut seed = a.seed;
+        match kind {
+            FxKind::Heart => {
+                for i in 0..5 {
+                    let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+                    a.particles.push(Particle {
+                        kind,
+                        start: now,
+                        delay: i as f64 * 110.0,
+                        life: 1150.0 + 250.0 * jitter(&mut seed),
+                        x: 135.0 + side * (18.0 + 42.0 * jitter(&mut seed)),
+                        y: 78.0 + 20.0 * jitter(&mut seed),
+                        vx: side * (8.0 + 14.0 * jitter(&mut seed)),
+                        vy: -(46.0 + 18.0 * jitter(&mut seed)),
+                        size: 13.0 + 7.0 * jitter(&mut seed),
+                        phase: jitter(&mut seed) * PI * 2.0,
+                    });
+                }
+            }
+            FxKind::Sparkle => {
+                for i in 0..7 {
+                    let angle = -PI / 2.0 + (i as f64 - 3.0) * 0.42 + 0.2 * (jitter(&mut seed) - 0.5);
+                    let r = 96.0 + 26.0 * jitter(&mut seed);
+                    a.particles.push(Particle {
+                        kind,
+                        start: now,
+                        delay: 70.0 * i as f64,
+                        life: 800.0 + 300.0 * jitter(&mut seed),
+                        x: 135.0 + r * angle.cos(),
+                        y: 160.0 + r * angle.sin() * 0.95,
+                        vx: 0.0,
+                        vy: -8.0,
+                        size: 7.0 + 7.0 * jitter(&mut seed),
+                        phase: jitter(&mut seed) * PI,
+                    });
+                }
+            }
+            FxKind::Anger => a.particles.push(Particle {
+                kind, start: now, delay: 0.0, life: 1700.0, x: 198.0, y: 68.0, vx: 0.0, vy: 0.0, size: 16.0, phase: 0.0,
+            }),
+            FxKind::Question => a.particles.push(Particle {
+                kind, start: now, delay: 0.0, life: 1500.0, x: 200.0, y: 58.0, vx: 0.0, vy: -6.0, size: 24.0, phase: 0.0,
+            }),
+        }
+        a.seed = seed;
+    }
+
+    fn effects_alive(a: &Anim) -> bool {
+        a.particles.iter().any(Particle::alive)
+    }
+
+    fn squish_now(a: &Anim) -> f64 {
+        let Some(start) = a.squish_start else { return 0.0 };
+        let p = start.elapsed().as_secs_f64() * 1000.0 / 520.0;
+        if p >= 1.0 {
+            return 0.0;
+        }
+        // Squash, stretch, settle.
+        0.075 * (1.0 - p).powi(2) * (p * PI * 3.0).cos()
     }
 
     fn reaction_scale_now(a: &Anim) -> f64 {
@@ -442,7 +573,8 @@ impl PetView {
         let bouncing = a.bounce_start.is_some_and(|s| s.elapsed().as_millis() < 1360);
         let scaling = a.scale_start.is_some_and(|s| s.elapsed().as_millis() < 180);
         let travelling = ctx.brain.borrow().roaming_moving();
-        if bouncing || scaling || travelling || v.walk_art() {
+        let squishing = a.squish_start.is_some_and(|s| s.elapsed().as_millis() < 540);
+        if bouncing || scaling || travelling || squishing || Self::effects_alive(&a) || v.walk_art() {
             Drive::Fast
         } else if v.glyphs_animate() {
             Drive::Medium
@@ -534,14 +666,21 @@ impl PetView {
             let v = self.visual.get();
             let bouncing = a.bounce_start.is_some_and(|s| s.elapsed().as_millis() < 1400);
             let scaling = a.scale_start.is_some_and(|s| s.elapsed().as_millis() < 220);
-            let art = bouncing || scaling || v.is_some_and(|v| v.walk_art() || v.idle_bob());
-            (art, v.is_some_and(|v| v.glyphs_animate()) || scaling)
+            let squishing = a.squish_start.is_some_and(|s| s.elapsed().as_millis() < 560);
+            let art = bouncing || scaling || squishing || v.is_some_and(|v| v.walk_art() || v.idle_bob());
+            // One more fx frame after the last particle ends clears it away.
+            let fx = v.is_some_and(|v| v.glyphs_animate()) || scaling || !a.particles.is_empty();
+            (art, fx)
         };
         if art_moving {
             self.canvas.queue_draw();
         }
         if fx_moving {
             self.fx.queue_draw();
+            let mut a = self.anim.borrow_mut();
+            if !a.particles.is_empty() && !Self::effects_alive(&a) {
+                a.particles.clear();
+            }
         }
         if self.wanted_drive(ctx) != self.anim.borrow().drive {
             let ctx = ctx.clone();
@@ -611,8 +750,9 @@ impl PetView {
         cr.save().ok();
         cr.translate(0.0, Self::bob(&a, &v));
         let breath = Self::breathing(&a, &v);
+        let squish = Self::squish_now(&a);
         cr.translate(CHAR_W / 2.0, CHAR_H);
-        cr.scale(1.0, breath);
+        cr.scale(1.0 + squish, breath * (1.0 - squish));
         cr.translate(-CHAR_W / 2.0, -CHAR_H);
 
         let art = if v.walk_art() {
@@ -660,6 +800,7 @@ impl PetView {
     /// Glyph layer: Zzz while sleepy, music notes while something plays.
     fn draw_fx(&self, cr: &cairo::Context) {
         let Some(v) = self.visual.get() else { return };
+        self.draw_particles(cr, &v);
         if !v.sleep_glyphs() && !v.music {
             return;
         }
@@ -717,6 +858,84 @@ impl PetView {
                 };
                 self.draw_glyph(cr, glyph, x + 10.0, y + 11.0 + dy, 17.0, (0xb8, 0x75, 0x75), opacity, false);
             }
+        }
+        cr.restore().ok();
+    }
+
+    fn draw_particles(&self, cr: &cairo::Context, v: &Visual) {
+        let particles = self.anim.borrow().particles.clone();
+        if particles.is_empty() {
+            return;
+        }
+        let s = v.scale;
+        cr.save().ok();
+        cr.translate(150.0 * s, 340.0 * s - 8.0);
+        cr.scale(s, s);
+        cr.translate(-CHAR_W / 2.0, -CHAR_H);
+        for p in &particles {
+            let t = p.start.elapsed().as_secs_f64() * 1000.0 - p.delay;
+            if t < 0.0 || t > p.life {
+                continue;
+            }
+            let k = t / p.life;
+            let secs = t / 1000.0;
+            let x = p.x + p.vx * secs;
+            let y = p.y + p.vy * secs;
+            cr.save().ok();
+            match p.kind {
+                FxKind::Heart => {
+                    let sway = 5.0 * (secs * 5.0 + p.phase).sin();
+                    let pop = if k < 0.18 { out_bounce(k / 0.18) } else { 1.0 };
+                    let alpha = if k < 0.6 { 0.95 } else { 0.95 * (1.0 - (k - 0.6) / 0.4) };
+                    cr.translate(x + sway, y);
+                    cr.rotate(0.25 * (secs * 4.0 + p.phase).sin());
+                    heart_path(cr, p.size * pop);
+                    cr.set_source_rgba(1.0, 1.0, 1.0, alpha * 0.9);
+                    cr.set_line_width(2.4);
+                    let _ = cr.stroke_preserve();
+                    cr.set_source_rgba(0.95, 0.47, 0.58, alpha);
+                    let _ = cr.fill();
+                }
+                FxKind::Sparkle => {
+                    // Grow, twinkle, shrink.
+                    let size = p.size * (k * PI).sin().max(0.0) * (0.85 + 0.15 * (secs * 18.0 + p.phase).sin());
+                    cr.translate(x, y);
+                    cr.rotate(p.phase * 0.3 + secs * 1.2);
+                    sparkle_path(cr, size);
+                    cr.set_source_rgba(1.0, 0.84, 0.42, 0.95);
+                    let _ = cr.fill_preserve();
+                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.9);
+                    cr.set_line_width(1.0);
+                    let _ = cr.stroke();
+                }
+                FxKind::Anger => {
+                    // Throbs a few times, then fades.
+                    let pulse = 1.0 + 0.16 * (secs * 12.0).sin().max(0.0);
+                    let pop = if k < 0.12 { out_bounce(k / 0.12) } else { 1.0 };
+                    let alpha = if k < 0.75 { 1.0 } else { 1.0 - (k - 0.75) / 0.25 };
+                    cr.translate(x, y);
+                    cr.scale(pop * pulse, pop * pulse);
+                    anger_path(cr, p.size);
+                    cr.set_line_cap(cairo::LineCap::Round);
+                    cr.set_source_rgba(1.0, 1.0, 1.0, alpha * 0.9);
+                    cr.set_line_width(5.5);
+                    let _ = cr.stroke_preserve();
+                    cr.set_source_rgba(0.88, 0.27, 0.35, alpha);
+                    cr.set_line_width(3.0);
+                    let _ = cr.stroke();
+                }
+                FxKind::Question => {
+                    let pop = if k < 0.2 { out_bounce(k / 0.2) } else { 1.0 };
+                    let alpha = if k < 0.7 { 1.0 } else { 1.0 - (k - 0.7) / 0.3 };
+                    let tilt = 0.18 * (secs * 6.0).sin() * (1.0 - k);
+                    cr.translate(x, y);
+                    cr.rotate(tilt);
+                    // Even sizes only, so the layout cache stays small.
+                    let px = ((p.size * pop / 2.0).round() * 2.0).max(2.0);
+                    self.draw_glyph(cr, "?", 0.0, 0.0, px, (0x8a, 0x6f, 0xd0), alpha, false);
+                }
+            }
+            cr.restore().ok();
         }
         cr.restore().ok();
     }
@@ -964,4 +1183,38 @@ fn build_menu(ctx: &Rc<Ctx>) -> gtk::Popover {
 
     popover.set_child(Some(&column));
     popover
+}
+
+/// A heart centred on (0, 0), about `s` wide.
+fn heart_path(cr: &cairo::Context, s: f64) {
+    let u = s / 1.1;
+    cr.new_path();
+    cr.move_to(0.0, 0.42 * u);
+    cr.curve_to(-0.62 * u, 0.0, -0.5 * u, -0.62 * u, 0.0, -0.3 * u);
+    cr.curve_to(0.5 * u, -0.62 * u, 0.62 * u, 0.0, 0.0, 0.42 * u);
+    cr.close_path();
+}
+
+/// A four-pointed twinkle centred on (0, 0) with radius `r`.
+fn sparkle_path(cr: &cairo::Context, r: f64) {
+    cr.new_path();
+    let i = r * 0.28;
+    cr.move_to(0.0, -r);
+    cr.curve_to(i * 0.3, -i, i, -i * 0.3, r, 0.0);
+    cr.curve_to(i, i * 0.3, i * 0.3, i, 0.0, r);
+    cr.curve_to(-i * 0.3, i, -i, i * 0.3, -r, 0.0);
+    cr.curve_to(-i, -i * 0.3, -i * 0.3, -i, 0.0, -r);
+    cr.close_path();
+}
+
+/// The anime anger mark (💢): four arcs, each bowing in towards the centre.
+fn anger_path(cr: &cairo::Context, r: f64) {
+    cr.new_path();
+    for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        let (cx, cy) = (sx * r * 0.95, sy * r * 0.95);
+        let towards = f64::atan2(-sy, -sx);
+        let (a0, a1) = (towards - 0.62, towards + 0.62);
+        cr.new_sub_path();
+        cr.arc(cx, cy, r * 0.72, a0, a1);
+    }
 }

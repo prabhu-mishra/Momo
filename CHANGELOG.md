@@ -4,6 +4,9 @@ Notable changes included in the first public preview are recorded here.
 
 ## Unreleased — Momo Link notifications and clipboard
 
+- **Cute effects on the desktop:** hearts and a squish on a headpat, sparkles when Momo is happy, an anger mark when she pouts, and a "?" when she's curious. No CPU is used while nothing plays, and Reduced Motion turns them off.
+- `momo --react EXPRESSION` gives Momo a headpat (or another expression) from a keybind or script.
+
 - **Phone notifications on the PC:** every app's notifications show up as desktop notifications (silent and system ones stay on the phone), plus a short Momo bubble. Turn off "All apps" in Momo Link to pick apps instead. A notification cleared on the phone goes away on the PC too.
 - **Reply from the PC:** chats that can be answered from the phone's notification (WhatsApp, Telegram, Messages…) get a Reply button on the desktop. Type, press Enter, and the phone sends it.
 - **Shared clipboard:** text copied on the PC lands on your devices. A device sends its clipboard with the "Send clipboard" Quick Settings tile, the button on the Momo Link notification, or Share → Send to PC, and Momo passes it on to your other devices. Copies that password managers mark as secret are never sent.

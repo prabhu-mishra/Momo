@@ -44,6 +44,7 @@ fn print_help() {
          --add TEXT             Add a task, e.g. --add \"Gym kal 7pm !\"\n  \
          --done ID              Tick off (or untick) the task with this id\n  \
          --timer                Start, pause or resume the timer\n  \
+         --react EXPRESSION     headpat, happy, pout, curious, sleepy or idle\n  \
          --import-ics SOURCE    Follow a calendar: an .ics file or an http(s)/webcal link\n  \
          --sync-calendars       Re-read every calendar now\n  \
          --settings-file PATH   Use PATH instead of $XDG_CONFIG_HOME/momo/settings.ini\n  \
@@ -111,6 +112,15 @@ fn main() -> glib::ExitCode {
                 forwarded.push(arg);
                 forwarded.extend(args.by_ref());
             }
+            "--react" => match args.next() {
+                Some(e) if crate::brain::Expr::from_key(&e).is_some_and(|e| e != crate::brain::Expr::Blink) => {
+                    forwarded.extend(["--react".into(), e])
+                }
+                _ => {
+                    eprintln!("momo: --react needs one of: headpat, happy, pout, curious, sleepy, idle");
+                    return glib::ExitCode::FAILURE;
+                }
+            },
             "--add" | "--done" | "--import-ics" => match args.next() {
                 Some(value) if !value.trim().is_empty() => {
                     // Paths are resolved here: the running Momo has its own working directory.
@@ -231,6 +241,11 @@ fn main() -> glib::ExitCode {
                     "--open" => {
                         if let Some(which) = rest.next() {
                             app.activate_action("open", Some(&which.to_variant()));
+                        }
+                    }
+                    "--react" => {
+                        if let Some(e) = rest.next().and_then(|k| crate::brain::Expr::from_key(k)) {
+                            ctx.act(move |b| b.menu_expression(e));
                         }
                     }
                     "--add" => {

@@ -73,6 +73,7 @@ The desktop image above is the full-screen companion view. The rest of the galle
 - **A desktop companion:** expressive character art, click and headpat reactions, a context menu, and a speech bubble. Drag Momo anywhere on the screen. Only her body takes input, so desktop clicks pass straight through everywhere else.
 - **Offline sound effects:** short original chimes and pops for headpats, expressions, greetings, goodbyes, completed tasks, and finished timers. They're on by default at 45% volume; change this in Settings → General.
 - **Animation and roaming:** idle breathing, a walk cycle, a walk preview, optional autonomous roaming with adjustable speed, and Reduced Motion.
+- **Little effects:** hearts and a squish on a headpat, sparkles when she's happy, an anger mark 💢 when she pouts, and a "?" when she's curious. They're drawn only while they play, and Reduced Motion turns them off. `momo --react headpat` (or happy, pout, curious, sleepy, idle) triggers one from a keybind.
 - **Personality and dialogue:** optional pointer awareness, daily and welcome-back greetings, Hinglish dialogue, focus nudges, a daily summary, and memory callbacks.
 - **Settings Center:** General, Appearance, Behaviour, Personality, Care, and Our Moments tabs in one compact window.
 - **Cozy Tasks:** Today, Upcoming (with a calendar), All Tasks, and History views. Tasks can have notes, priorities, and due dates/times, and every task shows a countdown ("in 3h", "tomorrow", "overdue"). You can drag tasks to reorder them.
@@ -123,6 +124,7 @@ Then switch it on in NullRoot Settings → Plugins. It finds `momo` on your PATH
 bind = SUPER, T, exec, momo --quick-add
 bind = SUPER SHIFT, T, exec, momo --open tasks
 bind = SUPER, P, exec, momo --open timer
+bind = SUPER, H, exec, momo --react headpat
 ```
 
 ## Why Rust
