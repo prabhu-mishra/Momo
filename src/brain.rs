@@ -2055,6 +2055,21 @@ impl Brain {
         self.after_timer_change(events);
     }
 
+    /// Stops whichever timer is running or paused, back to its full length.
+    pub fn stop_timer(&mut self) {
+        let t = &mut self.timer;
+        if matches!(t.pomo_state, Phase::Running | Phase::Paused) {
+            t.reset_pomo_phase();
+        } else if matches!(t.phase, Phase::Running | Phase::Paused) {
+            t.reset();
+        } else if matches!(t.stopwatch_phase, Phase::Running | Phase::Paused) {
+            t.reset_stopwatch();
+        } else {
+            return;
+        }
+        self.after_timer_change(Vec::new());
+    }
+
     pub fn after_timer_change(&mut self, events: Vec<TimerEvent>) {
         self.timer.persist(&mut self.settings);
         self.timer_rev += 1;

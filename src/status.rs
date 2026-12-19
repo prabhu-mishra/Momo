@@ -33,8 +33,8 @@ pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value,
     let open_today = tasks.for_view(View::Today, now);
 
     // (kind, remaining/elapsed, paused) of the active timer, for richer bars.
-    // (kind, label, paused, ms left or elapsed, running)
-    let mut timer_info: Option<(String, String, bool, i64, bool)> = None;
+    // (kind, label, paused, ms left or elapsed, running, full length or 0)
+    let mut timer_info: Option<(String, String, bool, i64, bool, i64)> = None;
     let (text, class, running) = if timer.pomo_state == Phase::Running || timer.pomo_state == Phase::Paused {
         let icon = if timer.pomo_phase == PomoPhase::Focus { "🍅" } else { "☕" };
         let paused = if timer.pomo_state == Phase::Paused { " ⏸" } else { "" };
@@ -45,6 +45,7 @@ pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value,
             timer.pomo_state == Phase::Paused,
             timer.pomo_remaining_ms(),
             timer.pomo_state == Phase::Running,
+            timer.pomo_phase_duration(),
         ));
         (format!("{icon} {left}{paused}"), timer.pomo_phase.key().to_string(), timer.pomo_state == Phase::Running)
     } else if timer.phase == Phase::Running || timer.phase == Phase::Paused {
@@ -56,6 +57,7 @@ pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value,
             timer.phase == Phase::Paused,
             timer.remaining_ms(),
             timer.phase == Phase::Running,
+            timer.duration_ms,
         ));
         (format!("⏱ {left}{paused}"), "countdown".into(), timer.phase == Phase::Running)
     } else if timer.stopwatch_phase == Phase::Running || timer.stopwatch_phase == Phase::Paused {
@@ -67,6 +69,7 @@ pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value,
             timer.stopwatch_phase == Phase::Paused,
             timer.stopwatch_elapsed_ms(),
             timer.stopwatch_phase == Phase::Running,
+            0,
         ));
         (format!("⏱ {short}"), "stopwatch".into(), timer.stopwatch_phase == Phase::Running)
     } else if open_today.is_empty() {
@@ -133,8 +136,8 @@ pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value,
         "alt": class,
         // Structured data for bars that draw their own popup (e.g. the NullRoot plugin).
         "momo": {
-            "timer": timer_info.map(|(kind, time, paused, ms, running)| {
-                json!({ "kind": kind, "time": time, "paused": paused, "ms": ms, "running": running })
+            "timer": timer_info.map(|(kind, time, paused, ms, running, total)| {
+                json!({ "kind": kind, "time": time, "paused": paused, "ms": ms, "running": running, "total": total })
             }),
             "today": today_list,
             "upcoming": upcoming_list,

@@ -7,9 +7,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,38 +27,42 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -62,26 +72,46 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,48 +128,106 @@ import io.github.prabhu_mishra.momolink.focusLabel
 import io.github.prabhu_mishra.momolink.formatMs
 import io.github.prabhu_mishra.momolink.msg
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
-// ---- theme: Momo's own palette -------------------------------------------------------------
+// ---- tokens (Claude Design: "Momo Link redesign") ----------------------------------------------
 
-private val Rose = Color(0xFFE3938F)
-private val RoseDeep = Color(0xFFB8625E)
-private val Cocoa = Color(0xFF4B3431)
-private val CocoaSoft = Color(0xFF7D625C)
-private val Cream = Color(0xFFFFF6F1)
-private val Blush = Color(0xFFFBEAE4)
-private val Night = Color(0xFF221B32)
-private val Night2 = Color(0xFF2F2645)
-private val Lavender = Color(0xFFBDB3E6)
-
-private val Light: ColorScheme = lightColorScheme(
-    primary = RoseDeep, onPrimary = Color.White, primaryContainer = Color(0xFFF6D3CC), onPrimaryContainer = Cocoa,
-    secondaryContainer = Color(0xFFF2D9CD), onSecondaryContainer = Cocoa,
-    background = Cream, onBackground = Cocoa, surface = Cream, onSurface = Cocoa,
-    surfaceVariant = Blush, onSurfaceVariant = CocoaSoft, surfaceContainer = Color.White,
-    surfaceContainerHigh = Blush, outline = Color(0xFFD9AA99), outlineVariant = Color(0xFFEFD9CF),
-    error = Color(0xFFB3261E),
+@Immutable
+data class MomoColors(
+    val bg: Color, val surf: Color, val surfHigh: Color, val chip: Color,
+    val text: Color, val soft: Color, val primary: Color, val onPrimary: Color,
+    val roseSoft: Color, val line: Color, val track: Color, val avatar: Color, val ring: Color,
+    val online: Color, val connecting: Color, val offline: Color,
 )
-private val Dark: ColorScheme = darkColorScheme(
-    primary = Rose, onPrimary = Color(0xFF2A1716), primaryContainer = Color(0xFF5A3A45), onPrimaryContainer = Cream,
-    secondaryContainer = Night2, onSecondaryContainer = Cream,
-    background = Night, onBackground = Cream, surface = Night, onSurface = Cream,
-    surfaceVariant = Night2, onSurfaceVariant = Color(0xFFCFC2DA), surfaceContainer = Night2,
-    surfaceContainerHigh = Color(0xFF3A3150), outline = Lavender, outlineVariant = Color(0xFF3A3150),
+
+private val CreamTokens = MomoColors(
+    bg = Color(0xFFFFF6F1), surf = Color(0xFFFBEAE4), surfHigh = Color(0xFFF6DDD5), chip = Color(0xFFF6D3CC),
+    text = Color(0xFF4B3431), soft = Color(0xFF7D625C), primary = Color(0xFFA8504D), onPrimary = Color(0xFFFFF6F1),
+    roseSoft = Color(0xFFE3938F), line = Color(0xFFEBD3CB), track = Color(0xFFF1D6CE), avatar = Color(0xFFF8DDD3),
+    ring = Color(0xFF7D625C), online = Color(0xFF4E9A6E), connecting = Color(0xFFC98A1E), offline = Color(0xFFA3918C),
 )
+
+private val NightTokens = MomoColors(
+    bg = Color(0xFF221B32), surf = Color(0xFF2F2645), surfHigh = Color(0xFF3A3054), chip = Color(0xFF4A3D5E),
+    text = Color(0xFFFFF6F1), soft = Color(0xFFCFC2DA), primary = Color(0xFFE3938F), onPrimary = Color(0xFF2A1F33),
+    roseSoft = Color(0xFFE3938F), line = Color(0xFF3F3559), track = Color(0xFF4A3D5E), avatar = Color(0xFF4A3D5E),
+    ring = Color(0xFFBDB3E6), online = Color(0xFF7DD3A0), connecting = Color(0xFFF0C46B), offline = Color(0xFF8F84A6),
+)
+
+private val LocalMomo = staticCompositionLocalOf { CreamTokens }
+private val M: MomoColors @Composable get() = LocalMomo.current
+
+val Fredoka = FontFamily(
+    Font(R.font.fredoka_medium, FontWeight.Medium),
+    Font(R.font.fredoka_semibold, FontWeight.SemiBold),
+)
+val Nunito = FontFamily(
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+    Font(R.font.nunito_bold, FontWeight.Bold),
+    Font(R.font.nunito_extrabold, FontWeight.ExtraBold),
+)
+
+private fun fredoka(size: Int, line: Int, weight: FontWeight = FontWeight.Medium) =
+    TextStyle(fontFamily = Fredoka, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
+private fun nunito(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold, tracking: Double = 0.0) =
+    TextStyle(fontFamily = Nunito, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp)
+
+private object Type {
+    val timer = fredoka(60, 62, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
+    val display = fredoka(34, 40, FontWeight.SemiBold)
+    val headline = fredoka(24, 30)
+    val title = fredoka(18, 24)
+    val bodyLarge = nunito(16, 22, FontWeight.Bold)
+    val body = nunito(14, 20)
+    val label = nunito(12, 16, FontWeight.ExtraBold, 0.2)
+    val caption = nunito(11, 14, FontWeight.ExtraBold)
+}
+
+private fun scheme(c: MomoColors, dark: Boolean): ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = c.primary, onPrimary = c.onPrimary, primaryContainer = c.chip, onPrimaryContainer = c.text,
+        secondaryContainer = c.chip, onSecondaryContainer = c.text,
+        background = c.bg, onBackground = c.text, surface = c.bg, onSurface = c.text,
+        surfaceVariant = c.surf, onSurfaceVariant = c.soft, surfaceContainer = c.surf,
+        surfaceContainerHigh = c.surfHigh, surfaceContainerHighest = c.chip,
+        outline = c.ring, outlineVariant = c.line, inverseSurface = c.text, inverseOnSurface = c.bg,
+    )
+}
 
 @Composable
 fun MomoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+    val dark = isSystemInDarkTheme()
+    val c = if (dark) NightTokens else CreamTokens
+    val type = Typography(
+        displaySmall = Type.display, headlineSmall = Type.headline, titleLarge = fredoka(20, 24),
+        titleMedium = Type.title, bodyLarge = Type.bodyLarge, bodyMedium = Type.body, bodySmall = nunito(13, 17),
+        labelLarge = nunito(15, 20, FontWeight.ExtraBold), labelMedium = Type.label, labelSmall = Type.caption,
+    )
+    CompositionLocalProvider(LocalMomo provides c) {
+        MaterialTheme(colorScheme = scheme(c, dark), typography = type, content = content)
+    }
 }
 
-private fun moodArt(mood: String) = when (mood) {
-    "happy" -> R.drawable.momo_happy
-    "pout" -> R.drawable.momo_pout
-    "sleepy" -> R.drawable.momo_sleepy
-    else -> R.drawable.momo_idle
-}
+private val MoodArt = mapOf(
+    "idle" to R.drawable.momo_idle, "happy" to R.drawable.momo_happy,
+    "pout" to R.drawable.momo_pout, "sleepy" to R.drawable.momo_sleepy,
+)
 
-// ---- app ------------------------------------------------------------------------------------
+private val MoodLine = mapOf(
+    "idle" to "Right here with you ✿",
+    "happy" to "You're on a roll ♡",
+    "pout" to "Hey… you forgot about me",
+    "sleepy" to "Zzz… see you back at the PC",
+)
+
+private fun effectiveMood(ui: LinkUi, s: MomoState) =
+    if (ui.conn == Conn.Offline || s.away) "sleepy" else s.mood.takeIf { it in MoodArt } ?: "idle"
+
+// ---- app --------------------------------------------------------------------------------------
 
 @Composable
 fun MomoApp(onPair: (String) -> Unit) {
@@ -148,7 +236,7 @@ fun MomoApp(onPair: (String) -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(ui.messageId) { ui.message?.let { snackbar.showSnackbar(it) } }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = M.bg, contentColor = M.text) {
         Box(Modifier.safeDrawingPadding()) {
             when {
                 !Link.paired && ui.conn != Conn.Online -> PairScreen(ui, onPair)
@@ -160,6 +248,74 @@ fun MomoApp(onPair: (String) -> Unit) {
     }
 }
 
+// ---- small drawn icons ----------------------------------------------------------------------
+
+@Composable
+private fun Flower(size: Dp, hole: Color, color: Color = M.roseSoft) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 40f
+        listOf(20f to 10f, 29.5f to 16.9f, 25.9f to 28.1f, 14.1f to 28.1f, 10.5f to 16.9f).forEach { (x, y) ->
+            drawCircle(color, 7f * u, Offset(x * u, y * u))
+        }
+        drawCircle(hole, 4.5f * u, Offset(20f * u, 20f * u))
+    }
+}
+
+@Composable
+private fun Tomato(size: Dp, color: Color = M.roseSoft, stem: Color = Color(0xFF6FA27C)) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        drawCircle(color, 8f * u, Offset(12f * u, 14f * u))
+        val p = Path().apply { moveTo(12f * u, 6f * u); quadraticTo(12f * u, 3f * u, 15f * u, 3f * u) }
+        drawPath(p, stem, style = Stroke(2f * u, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun PauseGlyph(color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val u = size.width / 24f
+        drawRoundRect(color, Offset(6f * u, 5f * u), Size(4f * u, 14f * u), CornerRadius(1.5f * u))
+        drawRoundRect(color, Offset(14f * u, 5f * u), Size(4f * u, 14f * u), CornerRadius(1.5f * u))
+    }
+}
+
+@Composable
+private fun PlayGlyph(color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val u = size.width / 24f
+        val p = Path().apply { moveTo(8f * u, 5.5f * u); lineTo(19.5f * u, 12f * u); lineTo(8f * u, 18.5f * u); close() }
+        drawPath(p, color)
+    }
+}
+
+@Composable
+private fun StopGlyph(color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val u = size.width / 24f
+        drawRoundRect(color, Offset(6f * u, 6f * u), Size(12f * u, 12f * u), CornerRadius(3f * u))
+    }
+}
+
+@Composable
+private fun FlameGlyph() {
+    val c = M.roseSoft
+    Canvas(Modifier.size(14.dp)) {
+        val u = size.width / 24f
+        val p = Path().apply {
+            moveTo(12f * u, 2f * u)
+            cubicTo(13f * u, 6f * u, 18f * u, 8f * u, 18f * u, 14f * u)
+            cubicTo(18f * u, 17.3f * u, 15.3f * u, 20f * u, 12f * u, 20f * u)
+            cubicTo(8.7f * u, 20f * u, 6f * u, 17.3f * u, 6f * u, 14f * u)
+            cubicTo(6f * u, 11f * u, 8f * u, 9f * u, 9f * u, 8f * u)
+            cubicTo(9f * u, 10f * u, 10f * u, 11f * u, 11f * u, 11f * u)
+            cubicTo(11f * u, 7f * u, 10f * u, 5f * u, 12f * u, 2f * u)
+            close()
+        }
+        drawPath(p, c)
+    }
+}
+
 // ---- pairing --------------------------------------------------------------------------------
 
 @Composable
@@ -167,49 +323,62 @@ fun PairScreen(ui: LinkUi, onPair: (String) -> Unit) {
     val scan = rememberLauncherForActivityResult(ScanContract()) { r -> r.contents?.let(onPair) }
     var pasted by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.momo_happy), null, Modifier.height(240.dp), contentScale = ContentScale.Fit)
-        Spacer(Modifier.height(16.dp))
-        Text("Take Momo with you", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
+        Box(Modifier.size(260.dp).clip(CircleShape).background(M.surf), contentAlignment = Alignment.BottomCenter) {
+            Image(painterResource(R.drawable.momo_happy), null, Modifier.height(240.dp), contentScale = ContentScale.Fit)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Take Momo with you", style = Type.display, color = M.text)
+        Spacer(Modifier.height(10.dp))
         Text(
             "On your PC, open Momo Settings → Devices and press “Add device”, or run momo link pair. Then scan the code.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 460.dp),
+            style = Type.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
+            color = M.soft,
+            modifier = Modifier.widthIn(max = 420.dp),
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
         if (ui.conn == Conn.Pairing) {
-            Text("Pairing with ${ui.pc.ifEmpty { "your PC" }}…", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        } else {
-            Button(
-                onClick = {
-                    scan.launch(
-                        ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Scan the code in Momo Settings → Devices")
-                            .setBeepEnabled(false).setOrientationLocked(false),
-                    )
-                },
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-            ) { Text("Pair with a PC", fontSize = 17.sp) }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.widthIn(max = 460.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = pasted,
-                    onValueChange = { pasted = it },
-                    label = { Text("…or paste the momo://pair link") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { onPair(pasted) }, enabled = pasted.isNotBlank()) {
-                    Icon(Icons.AutoMirrored.Filled.Send, "Pair")
-                }
+            Row(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(M.chip).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(M.connecting))
+                Spacer(Modifier.width(8.dp))
+                Text("Pairing with ${ui.pc.ifEmpty { "your PC" }}…", style = Type.label, color = M.text)
             }
+        } else {
+            PillButton("Pair with a PC", Modifier.widthIn(min = 220.dp)) {
+                scan.launch(
+                    ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        .setPrompt("Scan the code in Momo Settings → Devices")
+                        .setBeepEnabled(false).setOrientationLocked(false),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            InputBar(
+                value = pasted,
+                onValue = { pasted = it },
+                placeholder = "…or paste the momo://pair link",
+                leading = false,
+                modifier = Modifier.widthIn(max = 420.dp),
+                onSubmit = { if (pasted.isNotBlank()) onPair(pasted) },
+            )
         }
     }
+}
+
+@Composable
+private fun PillButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(52.dp),
+        shape = RoundedCornerShape(999.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = M.primary, contentColor = M.onPrimary),
+        contentPadding = PaddingValues(horizontal = 28.dp),
+    ) { Text(text, style = nunito(16, 20, FontWeight.ExtraBold)) }
 }
 
 // ---- home -----------------------------------------------------------------------------------
@@ -219,232 +388,392 @@ fun HomeScreen(ui: LinkUi, onSettings: () -> Unit) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val state = ui.state
     Column(Modifier.fillMaxSize()) {
-        TopBar(ui, onSettings)
+        Header(ui, onSettings, Modifier.padding(horizontal = 20.dp))
         if (state == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Waiting for Momo…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Waiting for Momo…", style = Type.title, color = M.soft)
             }
             return@Column
         }
+        val mood = effectiveMood(ui, state)
         if (wide) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
                 Column(
-                    Modifier.weight(0.42f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
                 ) {
-                    Image(
-                        painterResource(moodArt(state.mood)), "Momo",
-                        Modifier.height(300.dp).padding(vertical = 8.dp), contentScale = ContentScale.Fit,
-                    )
-                    TimerCard(state)
-                    Spacer(Modifier.height(14.dp))
-                    StatsLine(state)
+                    OfflineChip(ui, state)
+                    Text(MoodLine[mood].orEmpty(), style = Type.headline, color = M.text, modifier = Modifier.padding(top = 16.dp, start = 4.dp))
+                    MoodImage(mood, Modifier.fillMaxWidth().height(320.dp).padding(vertical = 8.dp))
+                    TimerCard(state, momoSpace = 0.dp)
+                    Spacer(Modifier.height(12.dp))
+                    StatChips(state)
                 }
-                TaskPane(state, Modifier.weight(0.58f))
+                LazyColumn(
+                    Modifier.weight(0.56f).fillMaxHeight(),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 90.dp),
+                ) {
+                    item { QuickAdd() }
+                    taskSections(state)
+                }
             }
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 90.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 90.dp),
             ) {
-                item { TimerCard(state, showMomo = true) }
-                item { StatsLine(state) }
-                item { QuickAdd() }
-                taskItems(state)
+                item { OfflineChip(ui, state) }
+                item { MomoAndTimer(state, mood) }
+                item { Spacer(Modifier.height(12.dp)); StatChips(state) }
+                item { Spacer(Modifier.height(14.dp)); QuickAdd() }
+                taskSections(state)
             }
         }
     }
 }
 
 @Composable
-private fun TopBar(ui: LinkUi, onSettings: () -> Unit) {
-    val dot = when (ui.conn) {
-        Conn.Online -> Color(0xFF6BBF7A)
-        Conn.Connecting, Conn.Pairing -> Color(0xFFE5B55C)
-        else -> MaterialTheme.colorScheme.outline
+private fun Header(ui: LinkUi, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val (dot, text) = when (ui.conn) {
+        Conn.Online -> M.online to "With you on ${ui.pc}"
+        Conn.Connecting, Conn.Pairing -> M.connecting to "Connecting to ${ui.pc.ifEmpty { "your PC" }}…"
+        else -> M.offline to "${ui.pc.ifEmpty { "Your PC" }} is out of reach"
     }
-    val text = when (ui.conn) {
-        Conn.Online -> "With you on ${ui.pc}"
-        Conn.Connecting, Conn.Pairing -> "Connecting to ${ui.pc.ifEmpty { "your PC" }}…"
-        else -> "${ui.pc.ifEmpty { "PC" }} is out of reach · showing the last update"
-    }
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painterResource(R.drawable.momo_face), null,
-            Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
+    Row(modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(M.avatar)) {
+            Image(painterResource(R.drawable.momo_face), null, Modifier.size(44.dp), contentScale = ContentScale.Crop)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Momo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Momo", style = fredoka(20, 24), color = M.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(6.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text, style = nunito(13, 17), color = M.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(M.surf).clickable(onClickLabel = "Settings", onClick = onSettings),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Settings, "Settings", tint = M.text, modifier = Modifier.size(22.dp)) }
     }
 }
 
 @Composable
-private fun TimerCard(state: MomoState, showMomo: Boolean = false) {
+private fun OfflineChip(ui: LinkUi, state: MomoState) {
+    if (ui.conn != Conn.Offline || state.updatedAt == 0L) return
+    val at = remember(state.updatedAt) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(state.updatedAt)) }
+    Row(
+        Modifier.padding(top = 8.dp).clip(RoundedCornerShape(999.dp)).background(M.chip).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val c = M.soft
+        Canvas(Modifier.size(14.dp)) {
+            val u = size.width / 24f
+            drawCircle(c, 9f * u, Offset(12f * u, 12f * u), style = Stroke(2f * u))
+            val p = Path().apply { moveTo(12f * u, 8f * u); lineTo(12f * u, 12f * u); lineTo(14.5f * u, 14f * u) }
+            drawPath(p, c, style = Stroke(2f * u, cap = StrokeCap.Round))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Showing the last update from $at", style = nunito(12, 16, FontWeight.Bold), color = M.soft)
+    }
+}
+
+@Composable
+private fun MoodImage(mood: String, modifier: Modifier) {
+    Crossfade(mood, modifier, animationSpec = tween(450), label = "mood") { m ->
+        Image(painterResource(MoodArt[m] ?: R.drawable.momo_idle), "Momo looks $m", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+/** Phone: the mood line above the card, Momo standing at its right edge. */
+@Composable
+private fun MomoAndTimer(state: MomoState, mood: String) {
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(Modifier.padding(top = 64.dp)) { TimerCard(state, momoSpace = 96.dp) }
+        Text(
+            MoodLine[mood].orEmpty(), style = fredoka(17, 22), color = M.text,
+            modifier = Modifier.padding(top = 18.dp, start = 4.dp).width(200.dp),
+        )
+        MoodImage(mood, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = (-6).dp).size(164.dp, 246.dp))
+    }
+}
+
+@Composable
+private fun TimerCard(state: MomoState, momoSpace: Dp) {
     val context = LocalContext.current
     val timer = state.timer
-    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(timer) {
+        now = SystemClock.elapsedRealtime()
         while (timer?.running == true) {
-            now = android.os.SystemClock.elapsedRealtime()
             delay(250)
+            now = SystemClock.elapsedRealtime()
         }
     }
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    fun send(action: String) = LinkService.send(context, msg("timer", "action" to action))
+
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(28.dp)).background(M.surf)
+            .padding(start = 20.dp, top = 18.dp, bottom = 18.dp, end = 20.dp + momoSpace),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.padding(20.dp).weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (timer?.kind == "focus") {
+                Tomato(16.dp)
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 when {
                     timer == null -> "No timer running"
                     timer.paused -> "${timer.label} · paused"
                     else -> timer.label
                 },
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = nunito(13, 17, FontWeight.ExtraBold), color = M.soft,
             )
-            Text(
-                if (timer == null) "00:00" else formatMs(timer.msNow(now)),
-                fontSize = 54.sp,
-                color = if (timer == null || timer.paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { LinkService.send(context, msg("timer", "action" to "toggle")) }) {
-                    Text(
-                        when {
-                            timer == null -> "Start"
-                            timer.running -> "Pause"
-                            else -> "Resume"
-                        },
-                    )
-                }
-                if (timer == null || timer.kind != "focus") {
-                    FilledTonalButton(onClick = { LinkService.send(context, msg("timer", "action" to "focus")) }) {
-                        Text("🍅 Focus")
-                    }
-                }
+        }
+        Text(
+            if (timer == null) "25:00" else formatMs(timer.msNow(now)),
+            style = Type.timer, color = if (timer == null) M.soft else M.text, maxLines = 1,
+        )
+        val progress = timer?.progress(now) ?: 0f
+        if (timer == null || timer.total > 0) {
+            Box(Modifier.width(156.dp).height(6.dp).clip(RoundedCornerShape(999.dp)).background(M.track)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).clip(RoundedCornerShape(999.dp)).background(M.roseSoft))
             }
         }
-        if (showMomo) {
-            Image(
-                painterResource(moodArt(state.mood)), "Momo",
-                Modifier.height(150.dp).padding(end = 12.dp, top = 8.dp), contentScale = ContentScale.Fit,
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val label = when {
+                timer == null -> "Focus"
+                timer.running -> "Pause"
+                else -> "Resume"
+            }
+            Row(
+                Modifier.height(44.dp).clip(RoundedCornerShape(999.dp)).background(M.primary)
+                    .clickable { send(if (timer == null) "focus" else "toggle") }
+                    .padding(start = 14.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                when {
+                    timer == null -> Tomato(18.dp, color = M.onPrimary, stem = M.onPrimary)
+                    timer.running -> PauseGlyph(M.onPrimary)
+                    else -> PlayGlyph(M.onPrimary)
+                }
+                Text(label, style = nunito(15, 20, FontWeight.ExtraBold), color = M.onPrimary)
+            }
+            if (timer != null) {
+                Box(
+                    Modifier.requiredSize(44.dp).clip(CircleShape).background(M.chip)
+                        .clickable(onClickLabel = "Stop timer") { send("stop") }
+                        .semantics { contentDescription = "Stop timer" },
+                    contentAlignment = Alignment.Center,
+                ) { StopGlyph(M.text) }
+            } else {
+                Box(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(999.dp)).background(M.chip)
+                        .clickable { send("toggle") }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Start", style = nunito(15, 20, FontWeight.ExtraBold), color = M.text) }
+            }
         }
     }
 }
 
 @Composable
-private fun StatsLine(state: MomoState) {
-    val streak = if (state.streak > 0) " · 🔥 ${state.streak}-day streak" else ""
-    Text(
-        "${state.doneToday} done today · ${focusLabel(state.focusMin)} focus$streak",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
+private fun StatChips(state: MomoState) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("${state.doneToday} done today")
+        Chip("${focusLabel(state.focusMin)} focus")
+        if (state.streak > 0) Chip("${state.streak}-day streak", flame = true)
+    }
+}
+
+@Composable
+private fun Chip(text: String, flame: Boolean = false) {
+    Row(
+        Modifier.height(32.dp).clip(RoundedCornerShape(999.dp)).background(M.chip).padding(start = if (flame) 10.dp else 12.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (flame) FlameGlyph()
+        Text(text, style = Type.label, color = M.text)
+    }
+}
+
+@Composable
+private fun InputBar(
+    value: String,
+    onValue: (String) -> Unit,
+    placeholder: String,
+    leading: Boolean,
+    modifier: Modifier = Modifier,
+    onSubmit: () -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(20.dp)).background(M.surfHigh)
+            .padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (leading) Icon(Icons.Filled.Add, null, tint = M.soft, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = nunito(15, 20), color = M.soft.copy(alpha = 0.75f), maxLines = 1)
+            BasicTextField(
+                value = value,
+                onValueChange = onValue,
+                singleLine = true,
+                textStyle = nunito(15, 20).copy(color = M.text),
+                cursorBrush = SolidColor(M.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+            )
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (value.isBlank()) M.chip else M.primary)
+                .clickable(enabled = value.isNotBlank(), onClickLabel = "Send", onClick = onSubmit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward, "Send",
+                tint = if (value.isBlank()) M.soft else M.onPrimary, modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 @Composable
 private fun QuickAdd() {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    fun submit() {
-        if (text.isBlank()) return
-        LinkService.send(context, msg("add_task", "text" to text.trim()))
-        text = ""
-    }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        placeholder = { Text("Add a task… e.g. Gym kal 7pm !") },
-        singleLine = true,
-        shape = RoundedCornerShape(18.dp),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { submit() }),
-        trailingIcon = {
-            IconButton(onClick = { submit() }, enabled = text.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Filled.Send, "Add")
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-private fun TaskPane(state: MomoState, modifier: Modifier) {
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 90.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item { QuickAdd() }
-        taskItems(state)
+    InputBar(text, { text = it }, "Add a task… e.g. Gym kal 7pm !", leading = true) {
+        if (text.isNotBlank()) {
+            LinkService.send(context, msg("add_task", "text" to text.trim()))
+            text = ""
+        }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(state: MomoState) {
+private fun LazyListScope.taskSections(state: MomoState) {
     item {
-        Text(
-            if (state.today.isEmpty()) "Nothing left for today ♡" else "Today",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Text("Today", style = Type.title, color = M.text, modifier = Modifier.weight(1f))
+            Text(if (state.today.isEmpty()) "all done" else "${state.today.size} left", style = Type.label, color = M.soft)
+        }
     }
-    items(state.today, key = { it.id }) { TaskRow(it) }
+    if (state.today.isEmpty()) {
+        item { EmptyToday() }
+    } else {
+        item { TodayList(state.today) }
+    }
     if (state.upcoming.isNotEmpty()) {
         item {
-            Text("Next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
+            Text("Next", style = Type.title, color = M.text, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
         }
         items(state.upcoming, key = { "n" + it.id }) { n ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-                Text(n.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(n.whenLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val line = M.line
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val ring = M.soft
+                Canvas(Modifier.size(22.dp)) {
+                    drawCircle(
+                        ring, size.width / 2 - 1.dp.toPx(),
+                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))),
+                    )
+                }
+                Text(n.title, Modifier.weight(1f), style = nunito(15, 20), color = M.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier.height(24.dp).clip(RoundedCornerShape(999.dp)).background(M.chip).padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(n.whenLabel, style = Type.caption, color = M.text) }
+            }
+            HorizontalDivider(color = line)
+        }
+    }
+}
+
+@Composable
+private fun EmptyToday() {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(M.surf).padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Flower(34.dp, hole = M.surf)
+        Column {
+            Text("Nothing left for today ♡", style = Type.title, color = M.text)
+            Text("Rest a little. Momo's proud of you.", style = nunito(13, 17), color = M.soft, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+@Composable
+private fun TodayList(tasks: List<TaskItem>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ticking by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(M.surf).padding(vertical = 4.dp)) {
+        tasks.forEach { task ->
+            TaskRow(task, ticking == task.id) {
+                if (ticking != null) return@TaskRow
+                ticking = task.id
+                LinkService.send(context, msg("toggle_task", "id" to task.id))
+                scope.launch {
+                    delay(420)
+                    Link.markDone(task.id)
+                    ticking = null
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TaskRow(task: TaskItem) {
-    val context = LocalContext.current
-    Card(
-        Modifier.fillMaxWidth().clickable {
-            Link.markDone(task.id)
-            LinkService.send(context, msg("toggle_task", "id" to task.id))
+private fun TaskRow(task: TaskItem, ticking: Boolean, onTick: () -> Unit) {
+    val fill by animateColorAsState(
+        when {
+            ticking -> M.primary
+            task.high -> M.roseSoft.copy(alpha = 0.18f)
+            else -> Color.Transparent
         },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        tween(200), label = "ring",
+    )
+    val scale by animateFloatAsState(if (ticking) 1.12f else 1f, tween(200), label = "scale")
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clickable(onClickLabel = "Tick off ${task.title}", onClick = onTick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(22.dp).clip(CircleShape)
-                    .border(2.dp, if (task.high) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
-            )
-            Spacer(Modifier.width(14.dp))
-            Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (task.overdue) "overdue" else task.time,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (task.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Box(
+            Modifier.size(22.dp).scale(scale).clip(CircleShape).background(fill)
+                .border(
+                    when {
+                        ticking -> 2.dp
+                        task.high -> 2.5.dp
+                        else -> 1.75.dp
+                    },
+                    if (ticking || task.high) M.primary else M.ring, CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (ticking) Icon(Icons.Filled.Check, null, tint = M.onPrimary, modifier = Modifier.size(14.dp))
         }
+        Text(
+            task.title, Modifier.weight(1f), style = Type.bodyLarge,
+            color = if (ticking) M.text.copy(alpha = 0.45f) else M.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (task.overdue) "overdue" else task.time,
+            style = nunito(13, 17, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"),
+            color = if (task.overdue) M.primary else M.soft,
+        )
     }
 }
 
@@ -468,16 +797,20 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
     LaunchedEffect(ui.conn) { alerts = Link.alerts }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(Modifier.padding(horizontal = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(M.surf).clickable(onClickLabel = "Back", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = M.text, modifier = Modifier.size(22.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Text("Settings", style = Type.headline, color = M.text)
         }
-        Column(Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp).padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Section("Momo's reminders on this device") {
-                Text(
-                    "Task reminders, finished timers and breaks from your PC.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Task reminders, finished timers and breaks from your PC.", style = Type.body, color = M.soft)
                 val modes = listOf("off" to "Off", "away" to "When I'm away", "always" to "Always")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     modes.forEachIndexed { i, (key, label) ->
@@ -489,13 +822,15 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
                                 prefsChanged()
                             },
                             shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                        ) { Text(label, maxLines = 1) }
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = M.chip, activeContentColor = M.text,
+                                inactiveContainerColor = Color.Transparent, inactiveContentColor = M.soft,
+                                activeBorderColor = M.line, inactiveBorderColor = M.line,
+                            ),
+                        ) { Text(label, style = nunito(14, 18, FontWeight.ExtraBold), maxLines = 1) }
                     }
                 }
-                Text(
-                    "“When I'm away” means after 5 minutes without using the PC.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("“When I'm away” means after 5 minutes without using the PC.", style = nunito(12, 16), color = M.soft)
             }
             Section("Tell Momo on the PC") {
                 ToggleRow("My battery", "Momo warns you on the PC at 20% and 10%", battery) {
@@ -514,7 +849,7 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
             Section("Focus") {
                 val nm = context.getSystemService(NotificationManager::class.java)
                 val granted = remember(tick) { nm.isNotificationPolicyAccessGranted }
-                ToggleRow("Do Not Disturb during focus", "While Momo's 🍅 focus timer runs, this device goes quiet", dnd && granted) { on ->
+                ToggleRow("Do Not Disturb during focus", "While Momo's focus timer runs, this device goes quiet", dnd && granted) { on ->
                     if (on && !granted) {
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                         tick++
@@ -522,38 +857,48 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
                     dnd = on; Link.dndFocus = on; prefsChanged()
                 }
                 if (dnd && !granted) {
-                    Text("Allow Momo Link under “Do Not Disturb access”, then come back.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text("Allow Momo Link under “Do Not Disturb access”, then come back.", style = nunito(12, 16, FontWeight.Bold), color = M.primary)
                 }
             }
             Section("Stay connected") {
                 val pm = context.getSystemService(PowerManager::class.java)
                 val ignoring = remember(tick) { pm.isIgnoringBatteryOptimizations(context.packageName) }
                 Text(
-                    if (ignoring) "Momo Link may run in the background. ✓"
-                    else "Android may pause Momo Link to save battery, so reminders arrive late. Let it run in the background:",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (ignoring) "Momo Link may run in the background ✓"
+                    else "Android may pause Momo Link to save battery, so reminders arrive late.",
+                    style = Type.body, color = M.soft,
                 )
                 if (!ignoring) {
-                    OutlinedButton(onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
-                        )
-                        tick++
-                    }) { Text("Allow background use") }
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+                            )
+                            tick++
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, M.line),
+                    ) { Text("Allow background use", style = nunito(14, 18, FontWeight.ExtraBold), color = M.text) }
                 }
             }
-            Section("Paired PC") {
-                Text(ui.pc.ifEmpty { "Unknown" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(Link.hosts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Section("Paired PC", last = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Flower(28.dp, hole = M.surf)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(ui.pc.ifEmpty { "Unknown" }, style = Type.title, color = M.text)
+                        Text(Link.hosts.joinToString(" · "), style = nunito(12, 16), color = M.soft)
+                    }
+                }
                 TextButton(
                     onClick = {
                         LinkService.start(context, LinkService.ACTION_STOP)
                         Link.forget()
                         onBack()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Unpair this device") }
-                Text("Also remove it on the PC under Settings → Devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    colors = ButtonDefaults.textButtonColors(contentColor = M.primary),
+                ) { Text("Unpair this device", style = nunito(14, 18, FontWeight.ExtraBold)) }
+                Text("Also remove it on the PC under Settings → Devices.", style = nunito(12, 16), color = M.soft)
             }
             Spacer(Modifier.height(30.dp))
         }
@@ -561,11 +906,13 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+private fun Section(title: String, last: Boolean = false, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(M.surf).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = Type.title, color = M.text)
         content()
-        HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -573,8 +920,8 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun ToggleRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = Type.bodyLarge, color = M.text)
+            Text(detail, style = nunito(13, 17), color = M.soft)
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onChange)

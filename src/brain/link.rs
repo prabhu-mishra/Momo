@@ -188,6 +188,7 @@ impl Brain {
                     self.timer.mode = Mode::Pomodoro;
                     self.toggle_timer();
                 }
+                Some("stop") => self.stop_timer(),
                 _ => {}
             },
             "prefs" => {

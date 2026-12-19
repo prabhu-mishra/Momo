@@ -21,7 +21,12 @@ data class TimerInfo(
     val running: Boolean,
     val paused: Boolean,
     val receivedAt: Long,
+    /** Full length (pomodoro phase or countdown); 0 for a stopwatch. */
+    val total: Long = 0,
 ) {
+    fun progress(now: Long = SystemClock.elapsedRealtime()): Float =
+        if (total <= 0) 0f else (1f - msNow(now).toFloat() / total).coerceIn(0f, 1f)
+
     val countsUp get() = kind == "stopwatch"
 
     fun msNow(now: Long = SystemClock.elapsedRealtime()): Long {
@@ -50,6 +55,8 @@ data class MomoState(
     val mood: String,
     val away: Boolean,
     val focus: Boolean,
+    /** Wall-clock time Momo sent this state. */
+    val updatedAt: Long = 0,
 )
 
 enum class Conn { Unpaired, Pairing, Connecting, Online, Offline }
@@ -156,17 +163,20 @@ object Link {
 
     fun setState(json: JSONObject) {
         val now = SystemClock.elapsedRealtime()
-        prefs.edit().putString("state", json.toString()).putLong("stateAt", now).apply()
-        _ui.update { it.copy(state = parseState(json, now)) }
+        val wall = System.currentTimeMillis()
+        prefs.edit().putString("state", json.toString()).putLong("stateAt", now).putLong("stateWall", wall).apply()
+        _ui.update { it.copy(state = parseState(json, now, wall)) }
     }
 
     /** The last state, so the widget and app show something while offline. */
     fun lastState(): MomoState? {
         val text = prefs.getString("state", null) ?: return null
-        return runCatching { parseState(JSONObject(text), prefs.getLong("stateAt", 0)) }.getOrNull()
+        // A saved state from before a reboot can't keep counting: show it as stopped.
+        val at = prefs.getLong("stateAt", 0).takeIf { it <= SystemClock.elapsedRealtime() } ?: SystemClock.elapsedRealtime()
+        return runCatching { parseState(JSONObject(text), at, prefs.getLong("stateWall", 0)) }.getOrNull()
     }
 
-    private fun parseState(o: JSONObject, receivedAt: Long): MomoState {
+    private fun parseState(o: JSONObject, receivedAt: Long, wall: Long): MomoState {
         val t = o.optJSONObject("timer")
         val timer = t?.let {
             TimerInfo(
@@ -175,6 +185,7 @@ object Link {
                 running = it.optBoolean("running"),
                 paused = it.optBoolean("paused"),
                 receivedAt = receivedAt,
+                total = it.optLong("total"),
             )
         }
         val today = (o.optJSONArray("today") ?: JSONArray()).objects().map {
@@ -199,6 +210,7 @@ object Link {
             mood = o.optString("mood", "idle"),
             away = o.optBoolean("away"),
             focus = o.optBoolean("focus"),
+            updatedAt = wall,
         )
     }
 
