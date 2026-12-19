@@ -78,6 +78,7 @@ The desktop image above is the full-screen companion view. The rest of the galle
 - **Cozy Tasks:** Today, Upcoming (with a calendar), All Tasks, and History views. Tasks can have notes, priorities, and due dates/times, and every task shows a countdown ("in 3h", "tomorrow", "overdue"). You can drag tasks to reorder them.
 - **Quick add:** `momo --quick-add` pops up a one-line box from anywhere. It understands `today`, `tomorrow`/`kal`, weekdays, times like `17:30` or `5pm`, and `!` for high priority, e.g. `Submit report fri 5pm !`.
 - **Task reminders:** Momo speaks up 15 minutes before and when a timed task is due, and also sends a desktop notification.
+- **Calendar import:** follow `.ics` files or calendar links (Google Calendar's secret iCal address, Outlook, Proton, college timetables). Events in the next 7 days become tasks with reminders, and Momo re-reads them every 30 minutes. Moved events are updated, cancelled ones removed, and a task you delete stays deleted. Add calendars in Settings → Care or with `momo --import-ics`.
 - **Care:** water, stretch, and 20-20-20 eye-break reminders that count only active time, a bedtime nudge after the hour you choose, and low-battery warnings at 20%, 10%, and 5%. Everything is configurable in Settings → Care.
 - **Away detection:** when you step away, Momo naps, pauses a Brake Time focus session, and restarts the break timers. When you're back she tells you how long you were gone. It uses the Wayland idle protocol, so a playing video doesn't count as away.
 - **Your rhythm:** focus minutes and finished tasks per day, a 🔥 streak, a weekly bar chart in Our Moments, and an automatic weekly recap saved as a moment. The daily greeting mentions your next deadline.
@@ -103,6 +104,18 @@ The desktop image above is the full-screen companion view. The rest of the galle
 ```
 
 CSS classes: `focus`, `shortBreak`, `longBreak`, `countdown`, `stopwatch`, `tasks`, `idle`.
+
+The JSON also has a `momo` object (timer, today's tasks with ids, upcoming tasks, streak) for bars that draw their own popup.
+
+## NullRoot-Shell plugin
+
+`integrations/nullroot/momo-desktop` puts Momo in the [NullRoot-Shell](https://github.com/prabhu-mishra/NullRoot-Shell) bar: the running timer or the number of tasks left today. Click it for today's list (click a task to tick it off), the timer and a quick-add box. Right-click opens Cozy Tasks, and middle-click starts or pauses the timer. In the launcher, type `+` and a task.
+
+```sh
+python3 ~/.config/quickshell/nullroot/scripts/plugin.py install integrations/nullroot/momo-desktop
+```
+
+Then switch it on in NullRoot Settings → Plugins. It finds `momo` on your PATH or in `~/.local/bin`; set another path in the plugin's settings.
 
 ## Keybinds (Hyprland example)
 
@@ -132,7 +145,7 @@ Other details:
 ## Requirements
 
 - A Wayland compositor with **wlr-layer-shell** (Hyprland, Sway, river, niri, Wayfire, KDE Plasma 6…). It has been tested on Arch Linux with Hyprland.
-- Runtime: `gtk4` (4.12+), `gtk4-layer-shell`, and optionally `pw-play` (PipeWire) or `paplay` for sound.
+- Runtime: `gtk4` (4.12+, with GLib 2.80+), `gtk4-layer-shell`, and optionally `pw-play` (PipeWire) or `paplay` for sound, and `curl` for calendar links.
 - Build: Rust 1.93+ (`cargo`) and `pkgconf`.
 
 On Arch:
@@ -165,6 +178,12 @@ To update, run `git pull --ff-only` and then `./scripts/install.sh` again. Your 
 momo                 # start (a second launch is ignored: single instance)
 momo --quit          # ask the running Momo to say goodbye and exit
 momo --quick-add     # one-line box to add a task
+momo --add "Gym kal 7pm !"   # add a task straight from the terminal
+momo --done ID       # tick off a task (ids are in `momo status`)
+momo --timer         # start, pause or resume the timer
+momo --import-ics ~/exams.ics            # follow a calendar file…
+momo --import-ics https://…/basic.ics    # …or a calendar link
+momo --sync-calendars                    # re-read calendars now
 momo status --watch  # JSON for Waybar / any bar
 momo --open settings # open: menu, settings, tasks, timer, memories (bind it to a key!)
 cargo run --release  # run straight from a checkout

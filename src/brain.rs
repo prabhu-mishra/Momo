@@ -13,9 +13,10 @@ use crate::settings::{parse_count, Settings};
 use crate::sound::Sound;
 use crate::tasks::{Tasks, View};
 use crate::stats::Stats;
-use crate::timer::{Timer, TimerEvent};
+use crate::timer::{Mode, Phase, Timer, TimerEvent};
 use std::time::{Duration, Instant};
 
+mod calendar_sync;
 mod care;
 
 pub const BASE_W: f64 = 300.0;
@@ -124,8 +125,9 @@ pub enum T {
     Stretch,
     Eyes,
     Bedtime,
+    CalendarSync,
 }
-const TIMER_COUNT: usize = T::Bedtime as usize + 1;
+const TIMER_COUNT: usize = T::CalendarSync as usize + 1;
 const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Headpat,
     T::WelcomeBack,
@@ -158,6 +160,7 @@ const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Stretch,
     T::Eyes,
     T::Bedtime,
+    T::CalendarSync,
 ];
 
 #[derive(Debug, Default)]
@@ -333,6 +336,10 @@ pub struct Brain {
     paused_for_away: bool,
     pub battery_percent: Option<f64>,
     battery_warned: u8,
+    /// Calendar sources the UI should fetch next (drained by the UI).
+    pub calendar_fetch: Option<Vec<String>>,
+    calendar_manual: bool,
+    pub calendar_rev: u64,
 
     reactive: Reactive,
 }
@@ -475,6 +482,9 @@ impl Brain {
             paused_for_away: false,
             battery_percent: None,
             battery_warned: 0,
+            calendar_fetch: None,
+            calendar_manual: false,
+            calendar_rev: 0,
             reactive: Reactive::default(),
         };
         if join(&brain.milestones) != stored_text {
@@ -848,6 +858,7 @@ impl Brain {
             T::TaskReminder => self.fire_task_reminders(),
             T::Water | T::Stretch | T::Eyes => self.fire_break(t),
             T::Bedtime => self.fire_bedtime(),
+            T::CalendarSync => self.request_calendar_sync(false),
         }
     }
 
@@ -871,6 +882,7 @@ impl Brain {
         self.show_welcome_back(elapsed);
         self.check_weekly_recap();
         self.schedule_all_care();
+        self.request_calendar_sync(false);
         self.reconcile();
     }
 
@@ -2002,6 +2014,30 @@ impl Brain {
     }
 
     // ---- timers ---------------------------------------------------------------------------
+
+    /// Start, pause or resume the timer in its current mode (the Timer
+    /// window's main button, `momo --timer`).
+    pub fn toggle_timer(&mut self) {
+        let t = &mut self.timer;
+        let events = match t.mode {
+            Mode::Pomodoro if t.pomo_state == Phase::Running => t.pause_pomo(),
+            Mode::Pomodoro => {
+                t.start_pomo();
+                Vec::new()
+            }
+            Mode::Stopwatch => {
+                if t.stopwatch_phase == Phase::Running {
+                    t.pause_stopwatch()
+                } else {
+                    t.start_stopwatch()
+                }
+                Vec::new()
+            }
+            Mode::Countdown if t.phase == Phase::Running => t.pause(),
+            Mode::Countdown => t.start(),
+        };
+        self.after_timer_change(events);
+    }
 
     pub fn after_timer_change(&mut self, events: Vec<TimerEvent>) {
         self.timer.persist(&mut self.settings);

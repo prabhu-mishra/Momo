@@ -25,16 +25,23 @@ fn snapshot() -> (serde_json::Value, bool) {
     let today = Local::now().date_naive();
     let open_today = tasks.for_view(View::Today, now);
 
+    // (kind, remaining/elapsed, paused) of the active timer, for richer bars.
+    let mut timer_info: Option<(String, String, bool)> = None;
     let (text, class, running) = if timer.pomo_state == Phase::Running || timer.pomo_state == Phase::Paused {
         let icon = if timer.pomo_phase == PomoPhase::Focus { "🍅" } else { "☕" };
         let paused = if timer.pomo_state == Phase::Paused { " ⏸" } else { "" };
-        (format!("{icon} {}{paused}", format_time(timer.pomo_remaining_ms())), timer.pomo_phase.key().to_string(), timer.pomo_state == Phase::Running)
+        let left = format_time(timer.pomo_remaining_ms());
+        timer_info = Some((timer.pomo_phase.key().to_string(), left.clone(), timer.pomo_state == Phase::Paused));
+        (format!("{icon} {left}{paused}"), timer.pomo_phase.key().to_string(), timer.pomo_state == Phase::Running)
     } else if timer.phase == Phase::Running || timer.phase == Phase::Paused {
         let paused = if timer.phase == Phase::Paused { " ⏸" } else { "" };
-        (format!("⏱ {}{paused}", format_time(timer.remaining_ms())), "countdown".into(), timer.phase == Phase::Running)
+        let left = format_time(timer.remaining_ms());
+        timer_info = Some(("countdown".into(), left.clone(), timer.phase == Phase::Paused));
+        (format!("⏱ {left}{paused}"), "countdown".into(), timer.phase == Phase::Running)
     } else if timer.stopwatch_phase == Phase::Running || timer.stopwatch_phase == Phase::Paused {
         let elapsed = format_stopwatch(timer.stopwatch_elapsed_ms());
         let short = elapsed.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(elapsed);
+        timer_info = Some(("stopwatch".into(), short.clone(), timer.stopwatch_phase == Phase::Paused));
         (format!("⏱ {short}"), "stopwatch".into(), timer.stopwatch_phase == Phase::Running)
     } else if open_today.is_empty() {
         ("✿".to_string(), "idle".into(), false)
@@ -53,11 +60,28 @@ fn snapshot() -> (serde_json::Value, bool) {
             tooltip.push(format!("  • {}{when}{flag}", t.title));
         }
     }
+    let today_list: Vec<_> = open_today
+        .iter()
+        .take(12)
+        .map(|t| {
+            json!({
+                "id": t.id,
+                "title": t.title,
+                "time": t.due.get(11..).unwrap_or(""),
+                "priority": t.priority,
+                "overdue": tasks::due_moment(t).is_some_and(|m| m < now),
+            })
+        })
+        .collect();
     let upcoming: Vec<_> = tasks
         .for_view(View::Upcoming, now)
         .into_iter()
         .filter(|t| !t.due.is_empty() && t.due[..10] > *clock::today_key())
         .take(3)
+        .collect();
+    let upcoming_list: Vec<_> = upcoming
+        .iter()
+        .map(|t| json!({ "id": t.id, "title": t.title, "when": tasks::due_relative(&t.due, now, today) }))
         .collect();
     if !upcoming.is_empty() {
         tooltip.push("Next:".into());
@@ -81,6 +105,15 @@ fn snapshot() -> (serde_json::Value, bool) {
         "tooltip": tooltip.join("\n"),
         "class": class,
         "alt": class,
+        // Structured data for bars that draw their own popup (e.g. the NullRoot plugin).
+        "momo": {
+            "timer": timer_info.map(|(kind, time, paused)| json!({ "kind": kind, "time": time, "paused": paused })),
+            "today": today_list,
+            "upcoming": upcoming_list,
+            "doneToday": tasks.completed_today(),
+            "focusMin": day.focus_min,
+            "streak": streak,
+        },
     });
     (value, running)
 }

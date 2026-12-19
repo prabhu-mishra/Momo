@@ -380,7 +380,7 @@ impl Tasks {
         priority: &str,
         due: &str,
         creation_view: View,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         if id.is_none() && !matches!(creation_view, View::Today | View::Upcoming) {
             return Err("Open Today or Upcoming to add a task.".into());
         }
@@ -411,6 +411,8 @@ impl Tasks {
                 task.notes = notes;
                 task.priority = priority;
                 task.due = due;
+                self.storage_warning.clear();
+                Ok(id.to_string())
             }
             None => {
                 if self.tasks.len() >= MAX_TASKS {
@@ -421,7 +423,7 @@ impl Tasks {
                 let id = format!("{now}-{}", self.id_counter);
                 self.id_counter += 1;
                 self.tasks.push(Task {
-                    id,
+                    id: id.clone(),
                     title: title.to_string(),
                     notes,
                     priority,
@@ -431,10 +433,10 @@ impl Tasks {
                     completed_at: 0,
                     order,
                 });
+                self.storage_warning.clear();
+                Ok(id)
             }
         }
-        self.storage_warning.clear();
-        Ok(())
     }
 
     /// Returns `Some(title)` when the task became completed.

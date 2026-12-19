@@ -67,28 +67,6 @@ fn primary_action_label(b: &Brain) -> &'static str {
     }
 }
 
-fn primary_action(b: &mut Brain) {
-    let t = &mut b.timer;
-    let events = match t.mode {
-        Mode::Pomodoro if t.pomo_state == Phase::Running => t.pause_pomo(),
-        Mode::Pomodoro => {
-            t.start_pomo();
-            Vec::new()
-        }
-        Mode::Stopwatch => {
-            if t.stopwatch_phase == Phase::Running {
-                t.pause_stopwatch()
-            } else {
-                t.start_stopwatch()
-            }
-            Vec::new()
-        }
-        Mode::Countdown if t.phase == Phase::Running => t.pause(),
-        Mode::Countdown => t.start(),
-    };
-    b.after_timer_change(events);
-}
-
 fn reset_action(b: &mut Brain) {
     match b.timer.mode {
         Mode::Pomodoro => b.timer.reset_pomo_phase(),
@@ -366,7 +344,7 @@ impl TimerWindow {
             let c = Rc::downgrade(ctx);
             win.start.connect_clicked(move |_| {
                 if let Some(ctx) = c.upgrade() {
-                    ctx.act(primary_action);
+                    ctx.act(Brain::toggle_timer);
                 }
             });
         }
@@ -613,7 +591,7 @@ impl Fullscreen {
             let c = Rc::downgrade(ctx);
             toggle.connect_clicked(move |_| {
                 if let Some(ctx) = c.upgrade() {
-                    ctx.act(primary_action);
+                    ctx.act(Brain::toggle_timer);
                 }
             });
         }

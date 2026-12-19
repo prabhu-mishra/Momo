@@ -617,11 +617,12 @@ dependencies = [
 
 [[package]]
 name = "momo"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cairo-rs",
  "chrono",
  "fastrand",
+ "gio",
  "glib-unix",
  "gtk4",
  "gtk4-layer-shell",

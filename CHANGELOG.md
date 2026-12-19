@@ -2,6 +2,14 @@
 
 Notable changes included in the first public preview are recorded here.
 
+## v0.4.0 — Calendars and the bar
+
+- **Calendar import:** follow .ics files or links (Settings → Care → Calendar, or `momo --import-ics`). The next 7 days of events (1–30, adjustable) become tasks with reminders, re-read every 30 minutes. It handles repeating events (daily, weekly, monthly, yearly with INTERVAL, COUNT, UNTIL, EXDATE), moved and cancelled instances, all-day events, and UTC times. Moved events are updated, cancelled ones removed, and tasks you delete stay deleted.
+- **New commands** sent to the running Momo: `--add TEXT`, `--done ID`, `--timer`, `--import-ics SOURCE`, `--sync-calendars`. `--add` prints what it added, or the reason it couldn't.
+- **`momo status`** also includes a `momo` object with the timer, today's tasks (with ids), upcoming tasks, and stats.
+- **NullRoot-Shell plugin** (`integrations/nullroot/momo-desktop`): a bar island with the timer or tasks left, a popup to tick tasks off, add tasks, and start or pause the timer, plus `+` in the launcher.
+- Momo now needs GLib 2.80 or newer.
+
 ## v0.3.0 — Helpful Momo
 
 - **Task reminders** 15 minutes before and when a timed task is due, shown in a bubble and as a desktop notification. Reminders are shown only once, and long-missed ones are skipped.

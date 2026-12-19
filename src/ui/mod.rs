@@ -6,6 +6,7 @@
 
 pub mod assets;
 pub mod bubble;
+pub mod calendar_section;
 pub mod moments_page;
 pub mod panel;
 pub mod pet;
@@ -43,6 +44,7 @@ pub struct Ctx {
     quick_win: RefCell<Option<Rc<quick_add::QuickAdd>>>,
     idle: RefCell<Option<Idle>>,
     battery: RefCell<Option<Battery>>,
+    calendar_busy: Cell<bool>,
     probes: RefCell<Vec<gtk::Window>>,
     probe_retire: Cell<Option<glib::SourceId>>,
     area: Cell<(i32, i32)>,
@@ -107,6 +109,7 @@ impl Ctx {
             quick_win: RefCell::new(None),
             idle: RefCell::new(None),
             battery: RefCell::new(None),
+            calendar_busy: Cell::new(false),
             probes: RefCell::new(Vec::new()),
             probe_retire: Cell::new(None),
             area: Cell::new((0, 0)),
@@ -245,6 +248,19 @@ impl Ctx {
         }
     }
 
+    /// Like `act`, but runs now and returns the result; `None` if the brain
+    /// is busy (only possible from inside another brain call).
+    pub fn act_now<R>(self: &Rc<Self>, f: impl FnOnce(&mut Brain) -> R) -> Option<R> {
+        let result = {
+            let mut brain = self.brain.try_borrow_mut().ok()?;
+            let result = f(&mut brain);
+            brain.reconcile();
+            result
+        };
+        self.sync();
+        Some(result)
+    }
+
     pub fn sync(self: &Rc<Self>) {
         if self.syncing.get() {
             self.again.set(true);
@@ -259,6 +275,38 @@ impl Ctx {
             }
         }
         self.syncing.set(false);
+    }
+
+    /// Reads the calendars the brain asked for on a worker thread (files or
+    /// `curl`), then hands the text back. One read at a time; a request made
+    /// meanwhile is picked up when it finishes.
+    fn sync_calendars(self: &Rc<Self>) {
+        if self.calendar_busy.get() {
+            return;
+        }
+        let Some(sources) = self.brain.borrow_mut().calendar_fetch.take() else { return };
+        self.calendar_busy.set(true);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let results = gio::spawn_blocking(move || {
+                sources
+                    .into_iter()
+                    .map(|s| {
+                        let r = crate::calendar::fetch(&s);
+                        (s, r)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await;
+            let Some(ctx) = weak.upgrade() else { return };
+            ctx.calendar_busy.set(false);
+            match results {
+                Ok(results) => ctx.act(move |b| {
+                    b.apply_calendar(results);
+                }),
+                Err(_) => ctx.act(|_| {}),
+            }
+        });
     }
 
     fn sync_once(self: &Rc<Self>) {
@@ -301,6 +349,7 @@ impl Ctx {
         self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
         self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
         self.sync_watchers(idle_ms, battery_on);
+        self.sync_calendars();
 
         let music_running = self.mpris.borrow().is_some();
         if music_on && !music_running {

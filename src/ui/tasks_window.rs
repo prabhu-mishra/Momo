@@ -547,7 +547,7 @@ impl TasksWindow {
             r
         };
         match result {
-            Ok(()) => {
+            Ok(_) => {
                 self.state.borrow_mut().status =
                     if editing.is_some() { "Saved ♡".into() } else { "Added to your list ♡".into() };
                 self.close_editor();

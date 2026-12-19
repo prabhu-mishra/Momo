@@ -1,5 +1,6 @@
 //! Settings Center: General, Appearance, Behaviour and Personality.
 
+use super::calendar_section::CalendarSection;
 use super::panel::{button, label, tab_row, wrap_label, Panel, PanelOptions};
 use super::moments_page::MomentsPage;
 use super::{initial_panel_position, Ctx, Window};
@@ -55,6 +56,7 @@ pub struct SettingsWindow {
     seen_rev: Cell<u64>,
     tabs: Vec<gtk::ToggleButton>,
     moments: Rc<MomentsPage>,
+    calendar: Rc<CalendarSection>,
 }
 
 fn row(title: &str, detail: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
@@ -188,6 +190,7 @@ impl SettingsWindow {
         // Care
         let care_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
         care_page.set_valign(gtk::Align::Start);
+        let calendar = CalendarSection::new(ctx);
         let mut care = Vec::new();
         let mut care_spins = Vec::new();
         let bedtime = gtk::DropDown::from_strings(&["9 PM", "10 PM", "11 PM", "12 AM", "1 AM", "2 AM", "3 AM"]);
@@ -224,6 +227,9 @@ impl SettingsWindow {
                 care.push((*key, sw));
             }
             care_page.append(&sec);
+            if title == "Reminders" {
+                care_page.append(&calendar.root);
+            }
         }
         stack.add_named(&care_page, Some("Care"));
 
@@ -262,6 +268,7 @@ impl SettingsWindow {
             seen_rev: Cell::new(0),
             tabs: buttons.clone(),
             moments,
+            calendar,
         });
         win.load(ctx);
 
@@ -489,6 +496,7 @@ impl Window for SettingsWindow {
             self.load(ctx);
         }
         self.moments.refresh(ctx);
+        self.calendar.refresh(ctx);
         // `momo --open memories` asks for the journal page.
         let wants_moments = ctx.brain.borrow().panels.memories;
         let moments_tab = &self.tabs[PAGES.len() - 1];

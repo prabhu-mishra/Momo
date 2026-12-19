@@ -1,0 +1,14 @@
+{
+    "name": "Momo Desktop",
+    "description": "Momo's timer and today's tasks in the bar. Tick tasks off, add new ones, start or pause the timer.",
+    "author": "Prabhu Mishra",
+    "version": "1.0.0",
+    "icon": "local_florist",
+    "daemon": "Daemon.qml",
+    "bar": "Bar.qml",
+    "launcher": {
+        "file": "Launcher.qml",
+        "trigger": "+"
+    },
+    "settings": "Settings.qml"
+}

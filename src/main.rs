@@ -5,6 +5,7 @@
 
 mod battery;
 mod brain;
+mod calendar;
 mod clock;
 mod dialogue;
 mod idle;
@@ -18,6 +19,7 @@ mod tasks;
 mod timer;
 mod ui;
 
+use crate::brain::Brain;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
@@ -29,12 +31,17 @@ const APP_ID: &str = "io.github.prabhu_mishra.Momo";
 fn print_help() {
     println!(
         "Momo {} — a cozy desktop companion\n\n\
-         Usage: momo [--quit] [--open PANEL] [--quick-add] [--settings-file PATH] [--version]\n       \
+         Usage: momo [OPTION]\n       \
          momo status [--watch]     JSON for Waybar or any status bar\n\n\
-         Options:\n  \
+         Options (sent to the running Momo, which starts if needed):\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
          --open PANEL           Open menu, settings, tasks, timer or memories\n  \
          --quick-add            Pop up a one-line box to add a task\n  \
+         --add TEXT             Add a task, e.g. --add \"Gym kal 7pm !\"\n  \
+         --done ID              Tick off (or untick) the task with this id\n  \
+         --timer                Start, pause or resume the timer\n  \
+         --import-ics SOURCE    Follow a calendar: an .ics file or an http(s)/webcal link\n  \
+         --sync-calendars       Re-read every calendar now\n  \
          --settings-file PATH   Use PATH instead of $XDG_CONFIG_HOME/momo/settings.ini\n  \
          --version              Print the version\n\n\
          Environment: MOMO_SETTINGS_FILE, MOMO_ASSETS, MOMO_MONITOR (connector, e.g. eDP-1)",
@@ -66,15 +73,37 @@ fn main() -> glib::ExitCode {
     }
 
     let mut quit_request = false;
+    // Requests forwarded to the primary instance through the command line.
+    let mut forwarded: Vec<String> = vec!["momo".into()];
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--quit" => quit_request = true,
-            "--quick-add" => {}
-            "--open" => match args.next().as_deref() {
-                Some("settings" | "tasks" | "timer" | "memories" | "menu") => {}
+            "--quick-add" => forwarded.extend(["--open".into(), "quickadd".into()]),
+            "--open" => match args.next() {
+                Some(p) if matches!(p.as_str(), "settings" | "tasks" | "timer" | "memories" | "menu" | "quickadd") => {
+                    forwarded.extend(["--open".into(), p])
+                }
                 _ => {
                     eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories");
+                    return glib::ExitCode::FAILURE;
+                }
+            },
+            "--timer" | "--sync-calendars" => forwarded.push(arg),
+            "--add" | "--done" | "--import-ics" => match args.next() {
+                Some(value) if !value.trim().is_empty() => {
+                    // Paths are resolved here: the running Momo has its own working directory.
+                    let value = if arg == "--import-ics" && !calendar::is_url(&value) && !value.starts_with("~/") {
+                        std::fs::canonicalize(&value)
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or(value)
+                    } else {
+                        value
+                    };
+                    forwarded.extend([arg, value]);
+                }
+                _ => {
+                    eprintln!("momo: {arg} needs a value (see --help)");
                     return glib::ExitCode::FAILURE;
                 }
             },
@@ -161,12 +190,58 @@ fn main() -> glib::ExitCode {
             if slot.borrow().is_none() {
                 app.activate();
             }
-            if let Some(i) = args.iter().position(|a| a == "--open") {
-                if let Some(which) = args.get(i + 1) {
-                    app.activate_action("open", Some(&which.to_variant()));
+            let Some(ctx) = slot.borrow().clone() else { return glib::ExitCode::FAILURE };
+            let mut code = glib::ExitCode::SUCCESS;
+            let mut rest = args.iter().skip(1);
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "--open" => {
+                        if let Some(which) = rest.next() {
+                            app.activate_action("open", Some(&which.to_variant()));
+                        }
+                    }
+                    "--add" => {
+                        let text = rest.next().cloned().unwrap_or_default();
+                        let result = ctx.act_now(|b| b.quick_add(&text)).unwrap_or_else(|| Err("Momo is busy, try again".into()));
+                        match result {
+                            Ok(label) => cmd.print_literal(&format!("Added: {label}\n")),
+                            Err(e) => {
+                                cmd.printerr_literal(&format!("momo: {e}\n"));
+                                code = glib::ExitCode::FAILURE;
+                            }
+                        }
+                    }
+                    "--done" => {
+                        let id = rest.next().cloned().unwrap_or_default();
+                        let found = ctx.act_now(|b| {
+                            let found = b.tasks.tasks.iter().any(|t| t.id == id);
+                            if found {
+                                b.toggle_task(&id);
+                            }
+                            found
+                        });
+                        if found != Some(true) {
+                            cmd.printerr_literal(&format!("momo: no task with id {id}\n"));
+                            code = glib::ExitCode::FAILURE;
+                        }
+                    }
+                    "--timer" => ctx.act(Brain::toggle_timer),
+                    "--sync-calendars" => ctx.act(|b| b.request_calendar_sync(true)),
+                    "--import-ics" => {
+                        let source = rest.next().cloned().unwrap_or_default();
+                        let result = ctx.act_now(|b| b.add_calendar_source(&source)).unwrap_or_else(|| Err("Momo is busy, try again".into()));
+                        match result {
+                            Ok(()) => cmd.print_literal("Following this calendar; Momo is reading it now.\n"),
+                            Err(e) => {
+                                cmd.printerr_literal(&format!("momo: {e}\n"));
+                                code = glib::ExitCode::FAILURE;
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
-            glib::ExitCode::SUCCESS
+            code
         });
     }
 
@@ -212,15 +287,7 @@ fn main() -> glib::ExitCode {
         // A second process forwards --quit through the command line handler.
         return app.run_with_args(&["momo", "--quit"]);
     }
-    // Forward --open to the primary instance (or handle it after startup).
-    let forwarded: Vec<String> = if argv.iter().any(|a| a == "--quick-add") {
-        vec!["momo".into(), "--open".into(), "quickadd".into()]
-    } else {
-        argv.windows(2)
-            .find(|w| w[0] == "--open")
-            .map(|w| vec!["momo".to_string(), "--open".to_string(), w[1].clone()])
-            .unwrap_or_else(|| vec!["momo".to_string()])
-    };
+    // Forward requests to the primary instance (or handle them after startup).
     app.run_with_args(&forwarded)
 }
 
