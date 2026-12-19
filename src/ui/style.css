@@ -327,3 +327,11 @@ levelbar.momo-level block.busy { background-color: #e8b86a; }
 levelbar.momo-level block.hot { background-color: #df7f7a; }
 levelbar.momo-level block.empty { background-color: transparent; }
 levelbar.momo-level:disabled block.filled { background-color: #e6d6ce; }
+
+/* Alarms */
+.momo-alarm-row { padding: 6px 4px; border-bottom: 1px solid #f0e1d9; }
+.momo-alarm-time { font-size: 22px; font-weight: 800; color: #5b3f3a; }
+.momo-alarm-time.momo-off { color: #c4b1a9; }
+.momo-ring { padding: 18px 22px; }
+.momo-ring-bell { font-size: 40px; }
+spinbutton.momo-spin { min-width: 0; }

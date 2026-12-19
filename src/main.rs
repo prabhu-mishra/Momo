@@ -40,11 +40,13 @@ fn print_help() {
          momo link remove ID       Unpair a device\n\n\
          Options (sent to the running Momo, which starts if needed):\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
-         --open PANEL           Open menu, settings, tasks, timer, memories or health\n  \
+         --open PANEL           Open menu, settings, tasks, timer, memories, health or alarms\n  \
          --quick-add            Pop up a one-line box to add a task\n  \
          --add TEXT             Add a task, e.g. --add \"Gym kal 7pm !\"\n  \
          --done ID              Tick off (or untick) the task with this id\n  \
          --timer                Start, pause or resume the timer\n  \
+         --alarm TIME [LABEL]   Set a one-off alarm, e.g. --alarm 7:30 Gym\n  \
+         --stop-alarm, --snooze Stop or snooze a ringing alarm\n  \
          --react EXPRESSION     headpat, happy, pout, curious, sleepy or idle\n  \
          --import-ics SOURCE    Follow a calendar: an .ics file or an http(s)/webcal link\n  \
          --sync-calendars       Re-read every calendar now\n  \
@@ -100,18 +102,26 @@ fn main() -> glib::ExitCode {
             "--quit" => quit_request = true,
             "--quick-add" => forwarded.extend(["--open".into(), "quickadd".into()]),
             "--open" => match args.next() {
-                Some(p) if matches!(p.as_str(), "settings" | "tasks" | "timer" | "memories" | "menu" | "quickadd" | "health") => {
+                Some(p) if matches!(p.as_str(), "settings" | "tasks" | "timer" | "memories" | "menu" | "quickadd" | "health" | "alarms") => {
                     forwarded.extend(["--open".into(), p])
                 }
                 _ => {
-                    eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories, health");
+                    eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories, health, alarms");
                     return glib::ExitCode::FAILURE;
                 }
             },
-            "--timer" | "--sync-calendars" => forwarded.push(arg),
+            "--timer" | "--sync-calendars" | "--stop-alarm" | "--snooze" => forwarded.push(arg),
             "--link" => {
                 forwarded.push(arg);
                 forwarded.extend(args.by_ref());
+            }
+            "--alarm" => {
+                let rest: Vec<String> = args.by_ref().collect();
+                if rest.is_empty() {
+                    eprintln!("momo: --alarm needs a time, e.g. --alarm 7:30 Gym");
+                    return glib::ExitCode::FAILURE;
+                }
+                forwarded.extend(["--alarm".into(), rest.join(" ")]);
             }
             "--react" => match args.next() {
                 Some(e) if crate::brain::Expr::from_key(&e).is_some_and(|e| e != crate::brain::Expr::Blink) => {
@@ -205,6 +215,7 @@ fn main() -> glib::ExitCode {
                     "menu" => p.menu = true,
                     "quickadd" => p.quick_add = true,
                     "health" => p.system = true,
+                    "alarms" => p.alarms = true,
                     _ => {}
                 })
             });
@@ -243,6 +254,19 @@ fn main() -> glib::ExitCode {
                     "--open" => {
                         if let Some(which) = rest.next() {
                             app.activate_action("open", Some(&which.to_variant()));
+                        }
+                    }
+                    "--stop-alarm" => ctx.act(|b| b.stop_alarm()),
+                    "--snooze" => ctx.act(|b| b.snooze_alarm(crate::brain::alarm::SNOOZE_MIN)),
+                    "--alarm" => {
+                        let text = rest.next().cloned().unwrap_or_default();
+                        let result = ctx.act_now(|b| b.add_alarm_from_text(&text)).unwrap_or_else(|| Err("Momo is busy, try again".into()));
+                        match result {
+                            Ok(msg) => cmd.print_literal(&format!("{msg}\n")),
+                            Err(e) => {
+                                cmd.printerr_literal(&format!("momo: {e}\n"));
+                                code = glib::ExitCode::FAILURE;
+                            }
                         }
                     }
                     "--react" => {

@@ -110,6 +110,7 @@ impl Brain {
     }
 
     pub fn schedule_all_care(&mut self) {
+        self.schedule_alarms();
         self.schedule_breaks();
         self.schedule_bedtime();
         self.schedule_task_reminders();
@@ -117,7 +118,7 @@ impl Brain {
 
     // ---- notifications & bubbles -------------------------------------------------------
 
-    fn notify(&mut self, title: &str, body: &str) {
+    pub(super) fn notify(&mut self, title: &str, body: &str) {
         if self.flag("desktopNotificationsEnabled", true) {
             self.notifications.push((title.to_string(), body.to_string()));
         }

@@ -16,6 +16,7 @@ use crate::stats::Stats;
 use crate::timer::{Mode, Phase, Timer, TimerEvent};
 use std::time::{Duration, Instant};
 
+pub mod alarm;
 mod calendar_sync;
 mod care;
 pub mod link;
@@ -128,8 +129,10 @@ pub enum T {
     Eyes,
     Bedtime,
     CalendarSync,
+    Alarm,
+    AlarmRing,
 }
-const TIMER_COUNT: usize = T::CalendarSync as usize + 1;
+const TIMER_COUNT: usize = T::AlarmRing as usize + 1;
 const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Headpat,
     T::WelcomeBack,
@@ -163,11 +166,19 @@ const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Eyes,
     T::Bedtime,
     T::CalendarSync,
+    T::Alarm,
+    T::AlarmRing,
 ];
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Timers {
     due: [Option<Instant>; TIMER_COUNT],
+}
+
+impl Default for Timers {
+    fn default() -> Self {
+        Timers { due: [None; TIMER_COUNT] }
+    }
 }
 
 impl Timers {
@@ -242,6 +253,9 @@ pub struct Panels {
     pub quick_add: bool,
     /// The PC health card.
     pub system: bool,
+    /// The alarm list, and the card of a ringing alarm.
+    pub alarms: bool,
+    pub alarm_ring: bool,
     /// The box for replying to a phone notification.
     pub phone_reply: bool,
 }
@@ -366,6 +380,10 @@ pub struct Brain {
     link_battery_warned: std::collections::HashMap<String, u8>,
     /// The latest look at the PC, and when each PC warning was last given.
     pub system_reading: Option<system::SysReading>,
+    pub alarm_rev: u64,
+    pub alarm_ringing: Option<String>,
+    pub alarm_ring_label: String,
+    alarm_ring_started: i64,
     system_busy_since: Option<i64>,
     system_warned: std::collections::HashMap<&'static str, i64>,
 
@@ -525,6 +543,10 @@ impl Brain {
             link_resend: false,
             link_battery_warned: Default::default(),
             system_reading: None,
+            alarm_rev: 0,
+            alarm_ringing: None,
+            alarm_ring_label: String::new(),
+            alarm_ring_started: 0,
             system_busy_since: None,
             system_warned: Default::default(),
             reactive: Reactive::default(),
@@ -901,6 +923,8 @@ impl Brain {
             T::Water | T::Stretch | T::Eyes => self.fire_break(t),
             T::Bedtime => self.fire_bedtime(),
             T::CalendarSync => self.request_calendar_sync(false),
+            T::Alarm => self.fire_alarms(),
+            T::AlarmRing => self.alarm_ring_tick(),
         }
     }
 

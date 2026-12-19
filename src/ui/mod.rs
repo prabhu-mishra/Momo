@@ -11,6 +11,8 @@ pub mod devices_page;
 pub mod moments_page;
 pub mod panel;
 pub mod pet;
+pub mod alarm_ring;
+pub mod alarm_window;
 pub mod phone_reply;
 pub mod system_card;
 pub mod quick_add;
@@ -47,6 +49,8 @@ pub struct Ctx {
     quick_win: RefCell<Option<Rc<quick_add::QuickAdd>>>,
     reply_win: RefCell<Option<Rc<phone_reply::PhoneReply>>>,
     system_win: RefCell<Option<Rc<system_card::SystemCard>>>,
+    alarm_win: RefCell<Option<Rc<alarm_window::AlarmWindow>>>,
+    ring_win: RefCell<Option<Rc<alarm_ring::AlarmRing>>>,
     /// The latest PC sample and the disk (used, total), for the health card.
     pub system: RefCell<Option<(crate::sysinfo::Snapshot, Option<(u64, u64)>)>>,
     sampler: RefCell<crate::sysinfo::Sampler>,
@@ -124,6 +128,8 @@ impl Ctx {
             quick_win: RefCell::new(None),
             reply_win: RefCell::new(None),
             system_win: RefCell::new(None),
+            alarm_win: RefCell::new(None),
+            ring_win: RefCell::new(None),
             system: RefCell::new(None),
             sampler: RefCell::new(Default::default()),
             sys_timer: RefCell::new(None),
@@ -546,6 +552,8 @@ impl Ctx {
         self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
         self.sync_window(&self.reply_win, panels.phone_reply, phone_reply::PhoneReply::new);
         self.sync_window(&self.system_win, panels.system, system_card::SystemCard::new);
+        self.sync_window(&self.alarm_win, panels.alarms, alarm_window::AlarmWindow::new);
+        self.sync_window(&self.ring_win, panels.alarm_ring, alarm_ring::AlarmRing::new);
         self.sync_system(panels.system);
         self.sync_watchers(idle_ms, battery_on);
         self.sync_calendars();

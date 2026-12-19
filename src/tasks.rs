@@ -232,7 +232,7 @@ fn weekday(w: &str) -> Option<Weekday> {
 }
 
 /// "17:30", "9:05", "5pm", "5:30pm", "10am".
-fn parse_time(w: &str) -> Option<(u32, u32)> {
+pub fn parse_time(w: &str) -> Option<(u32, u32)> {
     let (body, suffix) = if let Some(b) = w.strip_suffix("am") {
         (b, Some(false))
     } else if let Some(b) = w.strip_suffix("pm") {

@@ -1156,6 +1156,7 @@ fn build_menu(ctx: &Rc<Ctx>) -> gtk::Popover {
         Box::new(|ctx| ctx.act(|b| b.set_panel(|p| p.timer = !p.timer))),
     ));
     column.append(&item("Cozy Tasks", true, Box::new(|ctx| ctx.act(|b| b.set_panel(|p| p.tasks = true)))));
+    column.append(&item("Alarms", true, Box::new(|ctx| ctx.act(|b| b.set_panel(|p| p.alarms = true)))));
     column.append(&item("PC Health", true, Box::new(|ctx| ctx.act(|b| b.set_panel(|p| p.system = true)))));
     column.append(&item("Quick Add Task", true, Box::new(|ctx| ctx.act(|b| b.set_panel(|p| p.quick_add = true)))));
     if summary {
