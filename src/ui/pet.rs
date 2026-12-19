@@ -36,6 +36,7 @@ pub struct Visual {
     pub scale: f64,
     pub speed: f64,
     pub reaction_id: u64,
+    pub pose: Option<crate::brain::pose::Pose>,
 }
 
 impl Visual {
@@ -52,6 +53,7 @@ impl Visual {
             scale: b.scale,
             speed: b.walking_speed(),
             reaction_id: b.reaction_id,
+            pose: b.pose(),
         }
     }
     fn idle_bob(&self) -> bool {
@@ -755,7 +757,7 @@ impl PetView {
         cr.scale(1.0 + squish, breath * (1.0 - squish));
         cr.translate(-CHAR_W / 2.0, -CHAR_H);
 
-        let art = if v.walk_art() {
+        let expr_art = if v.walk_art() {
             let frame_ms = if v.preview_walk || v.speed <= 0.0 { 120.0 } else { (8500.0 / v.speed).round() };
             let index = ((a.walk_start.elapsed().as_secs_f64() * 1000.0 / frame_ms) as u64 % 8) as u8;
             Art::Walk(index)
@@ -769,6 +771,11 @@ impl PetView {
                 Expr::Curious => Art::Curious,
                 Expr::Headpat => Art::Affectionate,
             }
+        };
+        // A pose replaces the expression art when its picture exists.
+        let art = match v.pose {
+            Some(p) if !v.walk_art() && ctx.art.get(Art::Pose(p)).is_some() => Art::Pose(p),
+            _ => expr_art,
         };
         // Art box: 216×288, horizontally centred, 4 px above the bottom.
         let box_x = (CHAR_W - ART_W) / 2.0;

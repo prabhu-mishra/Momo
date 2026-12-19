@@ -5,6 +5,7 @@ Notable changes included in the first public preview are recorded here.
 ## Unreleased — Momo Link notifications and clipboard
 
 - **Cute effects on the desktop:** hearts and a squish on a headpat, sparkles when Momo is happy, an anger mark when she pouts, and a "?" when she's curious. No CPU is used while nothing plays, and Reduced Motion turns them off.
+- **Extra poses, ready for art:** wave, wink, sit (during focus), fan (hot PC), alarm, deep sleep (away) and think (Quick Add). Each appears once its picture is in `assets/poses/`; `assets/poses/README.md` has the picture rules and prompts.
 - **Alarms:** a live clock and alarms that ring once or on chosen weekdays (right-click → Alarms, `momo --open alarms`, `momo --alarm 7:30 Gym`). A ringing alarm shows Snooze and Stop, chimes until answered, and also notifies your desktop and Momo Link devices. `momo --stop-alarm` and `momo --snooze` work from a keybind.
 - **PC health:** a card with CPU, memory, temperature, disk, fans and uptime (right-click → PC Health, or `momo --open health`). Momo speaks up when the PC runs hot or memory or the disk is nearly full. Settings → Care → PC health switches it off.
 - `momo --react EXPRESSION` gives Momo a headpat (or another expression) from a keybind or script.

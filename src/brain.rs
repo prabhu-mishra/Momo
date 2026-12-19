@@ -20,6 +20,7 @@ pub mod alarm;
 mod calendar_sync;
 mod care;
 pub mod link;
+pub mod pose;
 pub mod system;
 
 pub const BASE_W: f64 = 300.0;
@@ -131,8 +132,9 @@ pub enum T {
     CalendarSync,
     Alarm,
     AlarmRing,
+    Pose,
 }
-const TIMER_COUNT: usize = T::AlarmRing as usize + 1;
+const TIMER_COUNT: usize = T::Pose as usize + 1;
 const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::Headpat,
     T::WelcomeBack,
@@ -168,6 +170,7 @@ const ALL_TIMERS: [T; TIMER_COUNT] = [
     T::CalendarSync,
     T::Alarm,
     T::AlarmRing,
+    T::Pose,
 ];
 
 #[derive(Debug)]
@@ -381,6 +384,7 @@ pub struct Brain {
     /// The latest look at the PC, and when each PC warning was last given.
     pub system_reading: Option<system::SysReading>,
     pub alarm_rev: u64,
+    temp_pose: Option<pose::Pose>,
     pub alarm_ringing: Option<String>,
     pub alarm_ring_label: String,
     alarm_ring_started: i64,
@@ -544,6 +548,7 @@ impl Brain {
             link_battery_warned: Default::default(),
             system_reading: None,
             alarm_rev: 0,
+            temp_pose: None,
             alarm_ringing: None,
             alarm_ring_label: String::new(),
             alarm_ring_started: 0,
@@ -925,6 +930,7 @@ impl Brain {
             T::CalendarSync => self.request_calendar_sync(false),
             T::Alarm => self.fire_alarms(),
             T::AlarmRing => self.alarm_ring_tick(),
+            T::Pose => self.end_flash_pose(),
         }
     }
 
@@ -974,6 +980,10 @@ impl Brain {
                 self.behavior = if e == Expr::Sleepy { Behavior::Sleepy } else { Behavior::Chill };
                 if e == Expr::Happy {
                     self.reaction_id += 1;
+                    // Now and then a wink instead of the usual smile.
+                    if fastrand::u8(0..3) == 0 {
+                        self.flash_pose(pose::Pose::Wink, 1400);
+                    }
                 }
                 self.settings.set("expression", e.key());
             }
@@ -1626,6 +1636,7 @@ impl Brain {
             self.bubble = BubbleContent { title: title.into(), subtitle: subtitle.into(), ..Default::default() };
         }
         self.welcome_bubble_active = true;
+        self.flash_pose(pose::Pose::Wave, 2600);
     }
 
     fn dialogue_requested(&mut self, title: &str, subtitle: &str) {
@@ -1796,6 +1807,7 @@ impl Brain {
             return;
         }
         self.play(Sound::Goodbye);
+        self.flash_pose(pose::Pose::Wave, 5000);
         self.shutting_down = true;
         self.schedule_all_care();
         self.hide_interaction();

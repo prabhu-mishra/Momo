@@ -43,6 +43,11 @@ mkdir -p "$DATA/assets.new"
 cp -r assets/expressions assets/sounds "$DATA/assets.new/"
 mkdir -p "$DATA/assets.new/walk"
 cp -r assets/walk/frames "$DATA/assets.new/walk/"
+# Optional extra poses (only the pictures that exist).
+if ls assets/poses/*.png >/dev/null 2>&1; then
+  mkdir -p "$DATA/assets.new/poses"
+  cp assets/poses/*.png "$DATA/assets.new/poses/"
+fi
 rm -rf "$DATA/assets"
 mv "$DATA/assets.new" "$DATA/assets"
 install -Dm644 assets/expressions/idle.png "$PREFIX/share/icons/hicolor/512x512/apps/momo.png" 2>/dev/null || true

@@ -55,6 +55,9 @@ impl Brain {
         }
         if self.show_interaction(title, text, 3, None, 12_000, false, true) {
             self.system_warned.insert(kind, now);
+            if kind == "hot" {
+                self.flash_pose(super::pose::Pose::Fan, 12_000);
+            }
         }
     }
 

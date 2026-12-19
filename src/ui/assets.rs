@@ -45,6 +45,7 @@ pub enum Art {
     Curious,
     Affectionate,
     Walk(u8),
+    Pose(crate::brain::pose::Pose),
 }
 
 impl Art {
@@ -58,6 +59,7 @@ impl Art {
             Art::Curious => "expressions/curious.png".into(),
             Art::Affectionate => "expressions/affectionate.png".into(),
             Art::Walk(i) => format!("walk/frames/frame_{:02}.png", i % 8),
+            Art::Pose(p) => format!("poses/{}.png", p.file()),
         }
     }
 }
@@ -102,6 +104,11 @@ impl ArtCache {
     pub fn get(&self, art: Art) -> Option<std::rc::Rc<Scaled>> {
         if let Some(entry) = self.images.borrow().get(&art) {
             return entry.clone();
+        }
+        // Poses are optional pictures: a missing one is not an error.
+        if matches!(art, Art::Pose(_)) && !self.dir.join(art.rel_path()).is_file() {
+            self.images.borrow_mut().insert(art, None);
+            return None;
         }
         let loaded = self.load(art).map(std::rc::Rc::new);
         if loaded.is_none() {
