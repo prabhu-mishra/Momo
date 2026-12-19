@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 mod calendar_sync;
 mod care;
+pub mod link;
 
 pub const BASE_W: f64 = 300.0;
 pub const BASE_H: f64 = 340.0;
@@ -340,6 +341,15 @@ pub struct Brain {
     pub calendar_fetch: Option<Vec<String>>,
     calendar_manual: bool,
     pub calendar_rev: u64,
+    /// Momo Link: (device id, JSON) waiting to be sent; drained by the UI.
+    pub link_outbox: Vec<(String, String)>,
+    pub link_online: std::collections::HashSet<String>,
+    /// Pairing code and when it stops working (epoch ms).
+    pub link_pairing: Option<(String, i64)>,
+    pub link_rev: u64,
+    /// Send the full state to every device on the next sync.
+    pub link_resend: bool,
+    link_battery_warned: std::collections::HashMap<String, u8>,
 
     reactive: Reactive,
 }
@@ -485,6 +495,12 @@ impl Brain {
             calendar_fetch: None,
             calendar_manual: false,
             calendar_rev: 0,
+            link_outbox: Vec::new(),
+            link_online: Default::default(),
+            link_pairing: None,
+            link_rev: 0,
+            link_resend: false,
+            link_battery_warned: Default::default(),
             reactive: Reactive::default(),
         };
         if join(&brain.milestones) != stored_text {
@@ -2046,6 +2062,11 @@ impl Brain {
         for event in events {
             self.play(Sound::Timer);
             self.request(Category::TimerComplete);
+            let (title, body) = match event {
+                TimerEvent::FocusSessionCompleted => ("🍅 Focus session done", "Break time! Thoda stretch kar le."),
+                TimerEvent::CountdownCompleted => ("⏰ Timer done", "Countdown khatam ho gaya."),
+            };
+            self.link_alert("timer", title, body, None);
             if event == TimerEvent::FocusSessionCompleted {
                 let done = self.timer.completed_focus_sessions;
                 if done >= 4 && done % 4 == 0 {

@@ -165,6 +165,7 @@ impl Brain {
         };
         if self.care_bubble(title, &line, 4, 20_000) {
             self.play(Sound::Pop);
+            self.link_alert("break", title, &line, None);
             self.timers.start(t, minutes * 60_000);
         } else {
             self.timers.start(t, 60_000);
@@ -292,6 +293,8 @@ impl Brain {
                 self.play(Sound::Timer);
             }
             self.notify(&format!("Momo · {title}"), &text);
+            let task_id = first.1.split('@').next().unwrap_or("").to_string();
+            self.link_alert("task", title, &text, Some(&task_id));
             // Mark them shown and forget keys of tasks long past.
             let mut keys = self.reminded();
             keys.extend(due.into_iter().map(|e| e.1));

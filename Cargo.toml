@@ -1,6 +1,6 @@
 [package]
 name = "momo"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.93"
 description = "A cozy desktop companion for Wayland, rewritten in Rust"
@@ -22,6 +22,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fastrand = "2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+qrcode = { version = "0.15.0", default-features = false }
+polling = "3"
+async-channel = "2"
+ring = "0.17"
 
 [profile.release]
 opt-level = 3

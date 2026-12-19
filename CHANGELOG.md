@@ -2,6 +2,15 @@
 
 Notable changes included in the first public preview are recorded here.
 
+## v0.5.0 — Momo Link (PC side)
+
+- **Momo Link server** for the upcoming Android app. Settings → Devices (new tab) or `momo link pair` pairs a phone or tablet with a QR code that works once and expires in 5 minutes. Several devices can be paired at once.
+- **Encrypted:** TLS 1.3 with a self-signed certificate that the app pins (its fingerprint is in the QR). Each device gets a 256-bit token, and Momo stores only its hash. Failed attempts are rate-limited, and removing a device disconnects it right away.
+- **Per device:** Momo's reminders, finished timers, and breaks go to the device never, only when you're away from the PC, or always. Devices can add and tick tasks, start or pause the timer, and send their battery level and incoming calls, which show up as bubbles on the PC.
+- **No polling:** each device thread sleeps until something happens, with a ping every 30 seconds. The server runs only while the link is switched on (off by default).
+- `momo link devices` and `momo link remove ID`.
+- The `momo status` timer also includes `ms` and `running`.
+
 ## v0.4.0 — Calendars and the bar
 
 - **Calendar import:** follow .ics files or links (Settings → Care → Calendar, or `momo --import-ics`). The next 7 days of events (1–30, adjustable) become tasks with reminders, re-read every 30 minutes. It handles repeating events (daily, weekly, monthly, yearly with INTERVAL, COUNT, UNTIL, EXDATE), moved and cancelled instances, all-day events, and UTC times. Moved events are updated, cancelled ones removed, and tasks you delete stay deleted.

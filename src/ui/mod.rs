@@ -7,6 +7,7 @@
 pub mod assets;
 pub mod bubble;
 pub mod calendar_section;
+pub mod devices_page;
 pub mod moments_page;
 pub mod panel;
 pub mod pet;
@@ -45,6 +46,10 @@ pub struct Ctx {
     idle: RefCell<Option<Idle>>,
     battery: RefCell<Option<Battery>>,
     calendar_busy: Cell<bool>,
+    link: RefCell<Option<crate::link::Server>>,
+    link_error: RefCell<String>,
+    link_seen_rev: Cell<u64>,
+    link_sent_key: RefCell<String>,
     probes: RefCell<Vec<gtk::Window>>,
     probe_retire: Cell<Option<glib::SourceId>>,
     area: Cell<(i32, i32)>,
@@ -110,6 +115,10 @@ impl Ctx {
             idle: RefCell::new(None),
             battery: RefCell::new(None),
             calendar_busy: Cell::new(false),
+            link: RefCell::new(None),
+            link_error: RefCell::new(String::new()),
+            link_seen_rev: Cell::new(u64::MAX),
+            link_sent_key: RefCell::new(String::new()),
             probes: RefCell::new(Vec::new()),
             probe_retire: Cell::new(None),
             area: Cell::new((0, 0)),
@@ -309,6 +318,97 @@ impl Ctx {
         });
     }
 
+    /// Starts or stops the Momo Link server, keeps its device list and
+    /// pairing code current, and sends whatever the brain queued.
+    fn sync_link(self: &Rc<Self>) {
+        let enabled = {
+            let b = self.brain.borrow();
+            b.link_enabled() && !b.shutting_down
+        };
+        if !enabled {
+            if self.link.borrow_mut().take().is_some() {
+                self.link_sent_key.borrow_mut().clear();
+                self.link_seen_rev.set(u64::MAX);
+            }
+            return;
+        }
+        if self.link.borrow().is_none() {
+            if let Err(e) = self.start_link() {
+                let msg = format!("Couldn't start: {e}");
+                if *self.link_error.borrow() != msg {
+                    eprintln!("momo: link: {msg}");
+                    *self.link_error.borrow_mut() = msg;
+                }
+                return;
+            }
+            self.link_error.borrow_mut().clear();
+        }
+        let link = self.link.borrow();
+        let Some(server) = link.as_ref() else { return };
+        let mut b = self.brain.borrow_mut();
+        if b.link_rev != self.link_seen_rev.get() {
+            self.link_seen_rev.set(b.link_rev);
+            server.set_devices(b.link_auth());
+            let left = b.link_pairing.as_ref().map(|(code, until)| {
+                (code.clone(), std::time::Duration::from_millis((until - crate::clock::now_ms()).max(0) as u64))
+            });
+            server.set_pairing(left);
+        }
+        for (id, text) in b.link_outbox.drain(..) {
+            server.send(&id, text);
+        }
+        if !b.link_online.is_empty() {
+            let (key, state) = b.link_state();
+            let resend = std::mem::take(&mut b.link_resend);
+            if resend || *self.link_sent_key.borrow() != key {
+                *self.link_sent_key.borrow_mut() = key;
+                for id in b.link_online.iter() {
+                    server.send(id, state.clone());
+                }
+            }
+        }
+    }
+
+    fn start_link(self: &Rc<Self>) -> std::io::Result<()> {
+        let dir = crate::link::identity_dir(&crate::settings::default_path());
+        let identity = crate::link::load_or_create_identity(&dir)?;
+        let (tx, rx) = async_channel::unbounded();
+        let server = crate::link::Server::start(crate::link::PORT, &identity, tx)?;
+        *self.link.borrow_mut() = Some(server);
+        self.link_seen_rev.set(u64::MAX);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Ok(event) = rx.recv().await {
+                let Some(ctx) = weak.upgrade() else { break };
+                ctx.act(move |b| match event {
+                    crate::link::Event::Paired { id, name, kind, token_hash } => b.link_paired(&id, &name, &kind, &token_hash),
+                    crate::link::Event::Connected(id) => b.link_connection(&id, true),
+                    crate::link::Event::Disconnected(id) => b.link_connection(&id, false),
+                    crate::link::Event::Message(id, msg) => b.link_message(&id, &msg),
+                });
+            }
+        });
+        Ok(())
+    }
+
+    /// The pairing link for the QR code, while a pairing window is open.
+    pub fn link_pairing_uri(&self) -> Option<String> {
+        let code = self.brain.borrow().link_pairing.as_ref().map(|(c, _)| c.clone())?;
+        let link = self.link.borrow();
+        let server = link.as_ref()?;
+        Some(crate::link::pairing_uri(
+            &crate::link::local_addresses(),
+            server.port,
+            &server.fingerprint,
+            &code,
+            &crate::link::hostname(),
+        ))
+    }
+
+    pub fn link_error(&self) -> String {
+        self.link_error.borrow().clone()
+    }
+
     fn sync_once(self: &Rc<Self>) {
         let (sounds, quit, volume, panels, music_on, notes, idle_ms, battery_on) = {
             let mut b = self.brain.borrow_mut();
@@ -350,6 +450,7 @@ impl Ctx {
         self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
         self.sync_watchers(idle_ms, battery_on);
         self.sync_calendars();
+        self.sync_link();
 
         let music_running = self.mpris.borrow().is_some();
         if music_on && !music_running {
@@ -452,6 +553,7 @@ impl Ctx {
         self.mpris.borrow_mut().take();
         self.idle.borrow_mut().take();
         self.battery.borrow_mut().take();
+        self.link.borrow_mut().take();
         if let Ok(mut b) = self.brain.try_borrow_mut() {
             b.save_position();
             b.settings.set("lastSessionTimestampMs", crate::clock::now_ms().to_string());

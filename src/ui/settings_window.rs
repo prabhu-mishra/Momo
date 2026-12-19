@@ -1,6 +1,7 @@
 //! Settings Center: General, Appearance, Behaviour and Personality.
 
 use super::calendar_section::CalendarSection;
+use super::devices_page::DevicesPage;
 use super::panel::{button, label, tab_row, wrap_label, Panel, PanelOptions};
 use super::moments_page::MomentsPage;
 use super::{initial_panel_position, Ctx, Window};
@@ -20,7 +21,7 @@ const PERSONALITY: [(&str, &str, &str, bool); 9] = [
     ("memoryCallbacksEnabled", "Memory Callbacks", "Occasional callbacks to saved moments", false),
 ];
 
-const PAGES: [&str; 6] = ["General", "Appearance", "Behaviour", "Personality", "Care", "Our Moments"];
+const PAGES: [&str; 7] = ["General", "Appearance", "Behaviour", "Personality", "Care", "Devices", "Our Moments"];
 
 /// Care switches: (key, title, detail, default, optional minutes spinner (key, default, min, max)).
 type Spin = Option<(&'static str, f64, f64, f64)>;
@@ -57,6 +58,7 @@ pub struct SettingsWindow {
     tabs: Vec<gtk::ToggleButton>,
     moments: Rc<MomentsPage>,
     calendar: Rc<CalendarSection>,
+    devices: Rc<DevicesPage>,
 }
 
 fn row(title: &str, detail: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
@@ -101,7 +103,7 @@ impl SettingsWindow {
                 namespace: "momo-settings",
                 title: "Momo Settings",
                 subtitle: "A few little comforts",
-                width: 508,
+                width: 590,
                 icon: None,
             },
             move || {
@@ -233,6 +235,10 @@ impl SettingsWindow {
         }
         stack.add_named(&care_page, Some("Care"));
 
+        // Devices
+        let devices = DevicesPage::new(ctx);
+        stack.add_named(&devices.root, Some("Devices"));
+
         // Our Moments
         let moments = MomentsPage::new(ctx);
         stack.add_named(&moments.root, Some("Our Moments"));
@@ -269,6 +275,7 @@ impl SettingsWindow {
             tabs: buttons.clone(),
             moments,
             calendar,
+            devices,
         });
         win.load(ctx);
 
@@ -497,6 +504,7 @@ impl Window for SettingsWindow {
         }
         self.moments.refresh(ctx);
         self.calendar.refresh(ctx);
+        self.devices.refresh(ctx);
         // `momo --open memories` asks for the journal page.
         let wants_moments = ctx.brain.borrow().panels.memories;
         let moments_tab = &self.tabs[PAGES.len() - 1];

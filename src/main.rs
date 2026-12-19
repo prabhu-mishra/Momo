@@ -9,6 +9,7 @@ mod calendar;
 mod clock;
 mod dialogue;
 mod idle;
+mod link;
 mod memories;
 mod mpris;
 mod settings;
@@ -32,7 +33,10 @@ fn print_help() {
     println!(
         "Momo {} — a cozy desktop companion\n\n\
          Usage: momo [OPTION]\n       \
-         momo status [--watch]     JSON for Waybar or any status bar\n\n\
+         momo status [--watch]     JSON for Waybar or any status bar\n       \
+         momo link pair            Pair the Momo Link app (shows a QR code)\n       \
+         momo link devices         List paired phones and tablets\n       \
+         momo link remove ID       Unpair a device\n\n\
          Options (sent to the running Momo, which starts if needed):\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
          --open PANEL           Open menu, settings, tasks, timer or memories\n  \
@@ -72,10 +76,23 @@ fn main() -> glib::ExitCode {
         return glib::ExitCode::from(status::run(watch) as u8);
     }
 
+    // `momo link …` talks to the running Momo, like the options below.
+    let argv: Vec<String> = if argv.get(1).map(String::as_str) == Some("link") {
+        match argv.get(2).map(String::as_str) {
+            Some("pair") | Some("devices") => vec![argv[0].clone(), "--link".into(), argv[2].clone()],
+            Some("remove") if argv.len() > 3 => vec![argv[0].clone(), "--link".into(), "remove".into(), argv[3].clone()],
+            _ => {
+                eprintln!("momo link: use `momo link pair`, `momo link devices` or `momo link remove ID`");
+                return glib::ExitCode::FAILURE;
+            }
+        }
+    } else {
+        argv
+    };
     let mut quit_request = false;
     // Requests forwarded to the primary instance through the command line.
     let mut forwarded: Vec<String> = vec!["momo".into()];
-    let mut args = std::env::args().skip(1);
+    let mut args = argv.iter().skip(1).cloned();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--quit" => quit_request = true,
@@ -90,6 +107,10 @@ fn main() -> glib::ExitCode {
                 }
             },
             "--timer" | "--sync-calendars" => forwarded.push(arg),
+            "--link" => {
+                forwarded.push(arg);
+                forwarded.extend(args.by_ref());
+            }
             "--add" | "--done" | "--import-ics" => match args.next() {
                 Some(value) if !value.trim().is_empty() => {
                     // Paths are resolved here: the running Momo has its own working directory.
@@ -226,6 +247,16 @@ fn main() -> glib::ExitCode {
                         }
                     }
                     "--timer" => ctx.act(Brain::toggle_timer),
+                    "--link" => {
+                        let sub = rest.next().cloned().unwrap_or_default();
+                        let (text, ok) = link_command(&ctx, &sub, rest.next().map(String::as_str));
+                        if ok {
+                            cmd.print_literal(&text);
+                        } else {
+                            cmd.printerr_literal(&text);
+                            code = glib::ExitCode::FAILURE;
+                        }
+                    }
                     "--sync-calendars" => ctx.act(|b| b.request_calendar_sync(true)),
                     "--import-ics" => {
                         let source = rest.next().cloned().unwrap_or_default();
@@ -289,6 +320,53 @@ fn main() -> glib::ExitCode {
     }
     // Forward requests to the primary instance (or handle them after startup).
     app.run_with_args(&forwarded)
+}
+
+/// `momo link pair|devices|remove ID`, run inside the primary instance.
+fn link_command(ctx: &Rc<ui::Ctx>, sub: &str, arg: Option<&str>) -> (String, bool) {
+    match sub {
+        "pair" => {
+            if let Some(Err(e)) = ctx.act_now(|b| b.link_start_pairing().map(|_| ())) {
+                return (format!("momo: {e}\n"), false);
+            }
+            match ctx.link_pairing_uri() {
+                Some(uri) => (
+                    format!(
+                        "{}\nScan this with the Momo Link app (or open the link on the phone).\n\
+                         It works once and expires in 5 minutes.\n\n{uri}\n",
+                        link::qr_terminal(&uri)
+                    ),
+                    true,
+                ),
+                None => {
+                    let why = ctx.link_error();
+                    (format!("momo: the link isn't running{}\n", if why.is_empty() { String::new() } else { format!(": {why}") }), false)
+                }
+            }
+        }
+        "devices" => {
+            let b = ctx.brain.borrow();
+            let devices = b.link_devices();
+            if devices.is_empty() {
+                return ("No paired devices. Run `momo link pair` to add one.\n".into(), true);
+            }
+            let mut out = String::new();
+            for d in devices {
+                let online = if b.link_online.contains(&d.id) { "online " } else { "offline" };
+                let battery = d.battery.map(|p| format!("  🔋 {p}%{}", if d.charging { "⚡" } else { "" })).unwrap_or_default();
+                out.push_str(&format!("{}  {online}  {} ({}), alerts: {}{battery}\n", d.id, d.name, d.kind, d.alerts));
+            }
+            (out, true)
+        }
+        "remove" => {
+            let id = arg.unwrap_or("").to_string();
+            match ctx.act_now(|b| b.remove_link_device(&id)) {
+                Some(true) => (format!("Removed {id}. It can't connect any more.\n"), true),
+                _ => (format!("momo: no paired device with id {id}\n"), false),
+            }
+        }
+        _ => ("momo link: use pair, devices or remove ID\n".into(), false),
+    }
 }
 
 const fn libc_sigterm() -> i32 {

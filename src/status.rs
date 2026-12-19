@@ -21,27 +21,53 @@ fn snapshot() -> (serde_json::Value, bool) {
     let timer = Timer::restore(&settings);
     let tasks = Tasks::load(&settings.str_or("tasksJson", "[]"));
     let stats = Stats::load(&settings.str_or("statsJson", "{}"));
+    build(&timer, &tasks, &stats)
+}
+
+/// The status JSON for a timer, task list and stats; also returns whether a
+/// timer is running. Shared with Momo Link, which sends the `momo` part to
+/// phones and tablets.
+pub fn build(timer: &Timer, tasks: &Tasks, stats: &Stats) -> (serde_json::Value, bool) {
     let now = now_ms();
     let today = Local::now().date_naive();
     let open_today = tasks.for_view(View::Today, now);
 
     // (kind, remaining/elapsed, paused) of the active timer, for richer bars.
-    let mut timer_info: Option<(String, String, bool)> = None;
+    // (kind, label, paused, ms left or elapsed, running)
+    let mut timer_info: Option<(String, String, bool, i64, bool)> = None;
     let (text, class, running) = if timer.pomo_state == Phase::Running || timer.pomo_state == Phase::Paused {
         let icon = if timer.pomo_phase == PomoPhase::Focus { "🍅" } else { "☕" };
         let paused = if timer.pomo_state == Phase::Paused { " ⏸" } else { "" };
         let left = format_time(timer.pomo_remaining_ms());
-        timer_info = Some((timer.pomo_phase.key().to_string(), left.clone(), timer.pomo_state == Phase::Paused));
+        timer_info = Some((
+            timer.pomo_phase.key().to_string(),
+            left.clone(),
+            timer.pomo_state == Phase::Paused,
+            timer.pomo_remaining_ms(),
+            timer.pomo_state == Phase::Running,
+        ));
         (format!("{icon} {left}{paused}"), timer.pomo_phase.key().to_string(), timer.pomo_state == Phase::Running)
     } else if timer.phase == Phase::Running || timer.phase == Phase::Paused {
         let paused = if timer.phase == Phase::Paused { " ⏸" } else { "" };
         let left = format_time(timer.remaining_ms());
-        timer_info = Some(("countdown".into(), left.clone(), timer.phase == Phase::Paused));
+        timer_info = Some((
+            "countdown".into(),
+            left.clone(),
+            timer.phase == Phase::Paused,
+            timer.remaining_ms(),
+            timer.phase == Phase::Running,
+        ));
         (format!("⏱ {left}{paused}"), "countdown".into(), timer.phase == Phase::Running)
     } else if timer.stopwatch_phase == Phase::Running || timer.stopwatch_phase == Phase::Paused {
         let elapsed = format_stopwatch(timer.stopwatch_elapsed_ms());
         let short = elapsed.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(elapsed);
-        timer_info = Some(("stopwatch".into(), short.clone(), timer.stopwatch_phase == Phase::Paused));
+        timer_info = Some((
+            "stopwatch".into(),
+            short.clone(),
+            timer.stopwatch_phase == Phase::Paused,
+            timer.stopwatch_elapsed_ms(),
+            timer.stopwatch_phase == Phase::Running,
+        ));
         (format!("⏱ {short}"), "stopwatch".into(), timer.stopwatch_phase == Phase::Running)
     } else if open_today.is_empty() {
         ("✿".to_string(), "idle".into(), false)
@@ -107,7 +133,9 @@ fn snapshot() -> (serde_json::Value, bool) {
         "alt": class,
         // Structured data for bars that draw their own popup (e.g. the NullRoot plugin).
         "momo": {
-            "timer": timer_info.map(|(kind, time, paused)| json!({ "kind": kind, "time": time, "paused": paused })),
+            "timer": timer_info.map(|(kind, time, paused, ms, running)| {
+                json!({ "kind": kind, "time": time, "paused": paused, "ms": ms, "running": running })
+            }),
             "today": today_list,
             "upcoming": upcoming_list,
             "doneToday": tasks.completed_today(),
