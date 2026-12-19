@@ -6,14 +6,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import io.github.prabhu_mishra.momolink.Link
 import io.github.prabhu_mishra.momolink.LinkService
 import io.github.prabhu_mishra.momolink.MainActivity
+import io.github.prabhu_mishra.momolink.Mood
 import io.github.prabhu_mishra.momolink.R
 import io.github.prabhu_mishra.momolink.focusLabel
+import io.github.prabhu_mishra.momolink.formatMs
 import io.github.prabhu_mishra.momolink.msg
 
 /**
@@ -39,10 +42,43 @@ class MomoWidgetReceiver : AppWidgetProvider() {
             if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build(context))
         }
 
+        /** The widget's colours: follows the app's Day / Night / Auto choice. */
+        private class Paint(val context: Context, val v: RemoteViews) {
+            val mode = Link.theme
+
+            private fun pick(auto: Int, day: Int, night: Int) = when (mode) {
+                "day" -> day
+                "night" -> night
+                else -> auto
+            }
+
+            /** Sets a text colour; in Auto the launcher resolves it, so it follows the phone live. */
+            fun text(id: Int, auto: Int, day: Int, night: Int) {
+                val res = pick(auto, day, night)
+                if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(id, "setTextColor", res)
+                else v.setTextColor(id, context.getColor(res))
+            }
+
+            fun bg(id: Int, auto: Int, day: Int, night: Int) = v.setInt(id, "setBackgroundResource", pick(auto, day, night))
+
+            fun main(id: Int) = text(id, R.color.widget_text, R.color.widget_day_text, R.color.widget_night_text)
+            fun soft(id: Int) = text(id, R.color.widget_soft, R.color.widget_day_soft, R.color.widget_night_soft)
+            fun accent(id: Int) = text(id, R.color.widget_accent, R.color.widget_day_accent, R.color.widget_night_accent)
+        }
+
         private fun build(context: Context): RemoteViews {
             Link.init(context)
-            val state = Link.ui.value.state ?: Link.lastState()
-            val v = RemoteViews(context.packageName, R.layout.widget_home)
+            val ui = Link.ui.value
+            val state = ui.state ?: Link.lastState()
+            val v = RemoteViews(context.packageName, R.layout.widget_card)
+            val p = Paint(context, v)
+            p.bg(R.id.root, R.drawable.widget_bg, R.drawable.widget_bg_day, R.drawable.widget_bg_night)
+            p.bg(R.id.face, R.drawable.widget_face, R.drawable.widget_face_day, R.drawable.widget_face_night)
+            p.bg(R.id.toggle, R.drawable.widget_chip, R.drawable.widget_chip_day, R.drawable.widget_chip_night)
+            p.text(R.id.toggle, R.color.widget_chip_text, R.color.widget_day_chip_text, R.color.widget_night_chip_text)
+            listOf(R.id.name, R.id.chrono).forEach(p::main)
+            listOf(R.id.subtitle, R.id.no_timer, R.id.stats, R.id.empty).forEach(p::soft)
+            ROWS.forEach { p.main(it.title) }
             v.setOnClickPendingIntent(
                 R.id.root,
                 PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
@@ -54,21 +90,26 @@ class MomoWidgetReceiver : AppWidgetProvider() {
                 return v
             }
             v.setViewVisibility(R.id.timer_row, View.VISIBLE)
-            v.setImageViewResource(
-                R.id.mood,
-                when (state.mood) {
-                    "happy" -> R.drawable.momo_happy
-                    "pout" -> R.drawable.momo_pout
-                    "sleepy" -> R.drawable.momo_sleepy
-                    else -> R.drawable.momo_idle
-                },
-            )
-            v.setTextViewText(R.id.subtitle, "${state.doneToday} done · ${focusLabel(state.focusMin)} focus")
+            // Same face and line as the app: sleepy while the PC is out of reach.
+            val mood = Mood.of(ui, state)
+            v.setImageViewResource(R.id.mood, Mood.art[mood] ?: R.drawable.momo_idle)
+            v.setContentDescription(R.id.mood, "Momo looks $mood")
+            v.setTextViewText(R.id.subtitle, Mood.line[mood].orEmpty())
+            v.setViewVisibility(R.id.stats, View.VISIBLE)
+            v.setTextViewText(R.id.stats, "${state.doneToday} done today · ${focusLabel(state.focusMin)} focus")
 
             val t = state.timer
             if (t == null) {
                 v.setViewVisibility(R.id.chrono, View.GONE)
                 v.setViewVisibility(R.id.no_timer, View.VISIBLE)
+                v.setTextViewText(R.id.no_timer, "25:00")
+            } else if (!t.running) {
+                // A stopped Chronometer drifts each time the launcher redraws
+                // it, so a paused timer is plain text.
+                v.setViewVisibility(R.id.chrono, View.GONE)
+                v.setViewVisibility(R.id.no_timer, View.VISIBLE)
+                v.setTextViewText(R.id.no_timer, formatMs(t.msNow(SystemClock.elapsedRealtime())))
+                p.main(R.id.no_timer)
             } else {
                 v.setViewVisibility(R.id.chrono, View.VISIBLE)
                 v.setViewVisibility(R.id.no_timer, View.GONE)
@@ -88,8 +129,6 @@ class MomoWidgetReceiver : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.toggle, broadcast(context, ACTION_TOGGLE, null, 1))
 
             v.setViewVisibility(R.id.empty, if (state.today.isEmpty()) View.VISIBLE else View.GONE)
-            val accent = context.getColor(R.color.widget_accent)
-            val soft = context.getColor(R.color.widget_soft)
             ROWS.forEachIndexed { i, row ->
                 val task = state.today.getOrNull(i)
                 if (task == null) {
@@ -99,8 +138,8 @@ class MomoWidgetReceiver : AppWidgetProvider() {
                 v.setViewVisibility(row.root, View.VISIBLE)
                 v.setTextViewText(row.title, task.title)
                 v.setTextViewText(row.time, if (task.overdue) "overdue" else task.time)
-                v.setTextColor(row.time, if (task.overdue) accent else soft)
-                v.setTextColor(row.dot, if (task.high) accent else soft)
+                if (task.overdue) p.accent(row.time) else p.soft(row.time)
+                if (task.high) p.accent(row.dot) else p.soft(row.dot)
                 v.setOnClickPendingIntent(row.root, broadcast(context, ACTION_TICK, task.id, 10 + i))
             }
             return v

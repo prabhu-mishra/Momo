@@ -27,6 +27,7 @@
             android:layout_weight="1"
             android:orientation="vertical">
             <TextView
+                android:id="@+id/name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/fredoka_semibold"
@@ -67,9 +68,11 @@
                 android:id="@+id/no_timer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="@font/fredoka_semibold"
+                android:fontFeatureSettings="tnum"
                 android:text="No timer"
                 android:textColor="@color/widget_soft"
-                android:textSize="16sp"
+                android:textSize="28sp"
                 android:visibility="gone" />
         </FrameLayout>
         <TextView
@@ -86,6 +89,15 @@
             android:textSize="14sp"
             android:fontFamily="@font/nunito_extrabold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/stats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textColor="@color/widget_soft"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/empty"

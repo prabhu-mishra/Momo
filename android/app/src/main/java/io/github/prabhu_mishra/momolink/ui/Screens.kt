@@ -125,6 +125,7 @@ import io.github.prabhu_mishra.momolink.Link
 import io.github.prabhu_mishra.momolink.LinkService
 import io.github.prabhu_mishra.momolink.LinkUi
 import io.github.prabhu_mishra.momolink.MomoState
+import io.github.prabhu_mishra.momolink.Mood
 import io.github.prabhu_mishra.momolink.NotifListener
 import io.github.prabhu_mishra.momolink.R
 import io.github.prabhu_mishra.momolink.TaskItem
@@ -230,20 +231,6 @@ fun MomoTheme(content: @Composable () -> Unit) {
     }
 }
 
-private val MoodArt = mapOf(
-    "idle" to R.drawable.momo_idle, "happy" to R.drawable.momo_happy,
-    "pout" to R.drawable.momo_pout, "sleepy" to R.drawable.momo_sleepy,
-)
-
-private val MoodLine = mapOf(
-    "idle" to "Right here with you ✿",
-    "happy" to "You're on a roll ♡",
-    "pout" to "Hey… you forgot about me",
-    "sleepy" to "Zzz… see you back at the PC",
-)
-
-private fun effectiveMood(ui: LinkUi, s: MomoState) =
-    if (ui.conn == Conn.Offline || s.away) "sleepy" else s.mood.takeIf { it in MoodArt } ?: "idle"
 
 // ---- app --------------------------------------------------------------------------------------
 
@@ -414,7 +401,7 @@ fun HomeScreen(ui: LinkUi, onSettings: () -> Unit) {
             }
             return@Column
         }
-        val mood = effectiveMood(ui, state)
+        val mood = Mood.of(ui, state)
         if (wide) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -424,7 +411,7 @@ fun HomeScreen(ui: LinkUi, onSettings: () -> Unit) {
                     Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
                 ) {
                     OfflineChip(ui, state)
-                    Text(MoodLine[mood].orEmpty(), style = Type.headline, color = M.text, modifier = Modifier.padding(top = 16.dp, start = 4.dp))
+                    Text(Mood.line[mood].orEmpty(), style = Type.headline, color = M.text, modifier = Modifier.padding(top = 16.dp, start = 4.dp))
                     MoodImage(mood, Modifier.fillMaxWidth().height(320.dp).padding(vertical = 8.dp))
                     TimerCard(state, momoSpace = 0.dp)
                     Spacer(Modifier.height(12.dp))
@@ -545,7 +532,7 @@ private fun OfflineChip(ui: LinkUi, state: MomoState) {
 @Composable
 private fun MoodImage(mood: String, modifier: Modifier) {
     Crossfade(mood, modifier, animationSpec = tween(450), label = "mood") { m ->
-        Image(painterResource(MoodArt[m] ?: R.drawable.momo_idle), "Momo looks $m", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Image(painterResource(Mood.art[m] ?: R.drawable.momo_idle), "Momo looks $m", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }
 }
 
@@ -555,7 +542,7 @@ private fun MomoAndTimer(state: MomoState, mood: String) {
     Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Column(Modifier.padding(top = 64.dp)) { TimerCard(state, momoSpace = 96.dp) }
         Text(
-            MoodLine[mood].orEmpty(), style = fredoka(17, 22), color = M.text,
+            Mood.line[mood].orEmpty(), style = fredoka(17, 22), color = M.text,
             modifier = Modifier.padding(top = 18.dp, start = 4.dp).width(200.dp),
         )
         MoodImage(mood, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = (-6).dp).size(164.dp, 246.dp))

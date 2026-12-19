@@ -94,13 +94,22 @@ object Link {
         set(v) {
             prefs.edit().putString("theme", v).apply()
             _theme.value = v
+            widgets()
         }
 
     private val _ui = MutableStateFlow(LinkUi())
     val ui: StateFlow<LinkUi> = _ui
 
+    private lateinit var app: Context
+
+    /** Redraws the home-screen widgets (theme, mood or connection changed). */
+    private fun widgets() {
+        if (::app.isInitialized) runCatching { io.github.prabhu_mishra.momolink.widget.MomoWidgetReceiver.updateAll(app) }
+    }
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
+        app = context.applicationContext
         prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
         _theme.value = prefs.getString("theme", "auto") ?: "auto"
         _ui.value = LinkUi(
@@ -182,7 +191,12 @@ object Link {
 
     // ---- state ------------------------------------------------------------------------
 
-    fun setConn(conn: Conn, pc: String? = null) = _ui.update { it.copy(conn = conn, pc = pc ?: it.pc) }
+    fun setConn(conn: Conn, pc: String? = null) {
+        val was = _ui.value.conn
+        _ui.update { it.copy(conn = conn, pc = pc ?: it.pc) }
+        // Online ↔ offline changes Momo's face on the widget.
+        if ((was == Conn.Online) != (conn == Conn.Online)) widgets()
+    }
 
     fun say(message: String) = _ui.update { it.copy(message = message, messageId = it.messageId + 1) }
 
@@ -253,3 +267,21 @@ fun msg(type: String, vararg pairs: Pair<String, Any?>): String =
         put("type", type)
         pairs.forEach { (k, v) -> put(k, v) }
     }.toString()
+
+/** Momo's expression, shared by the app and the widget. */
+object Mood {
+    val art = mapOf(
+        "idle" to R.drawable.momo_idle, "happy" to R.drawable.momo_happy,
+        "pout" to R.drawable.momo_pout, "sleepy" to R.drawable.momo_sleepy,
+    )
+    val line = mapOf(
+        "idle" to "Right here with you ✿",
+        "happy" to "You're on a roll ♡",
+        "pout" to "Hey… you forgot about me",
+        "sleepy" to "Zzz… see you back at the PC",
+    )
+
+    /** Sleepy while the PC is out of reach or you're away from it. */
+    fun of(ui: LinkUi, s: MomoState) =
+        if (ui.conn == Conn.Offline || ui.conn == Conn.Unpaired || s.away) "sleepy" else s.mood.takeIf { it in art } ?: "idle"
+}

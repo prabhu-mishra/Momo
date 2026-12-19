@@ -8,4 +8,17 @@
     <color name="widget_accent">#A8504D</color>
     <color name="widget_chip">#F6D3CC</color>
     <color name="widget_chip_text">#4B3431</color>
+    <!-- Fixed sets for when the app's theme is Day or Night (not Auto). -->
+    <color name="widget_day_bg">#FFF6F1</color>
+    <color name="widget_day_text">#4B3431</color>
+    <color name="widget_day_soft">#7D625C</color>
+    <color name="widget_day_accent">#A8504D</color>
+    <color name="widget_day_chip">#F6D3CC</color>
+    <color name="widget_day_chip_text">#4B3431</color>
+    <color name="widget_night_bg">#2F2645</color>
+    <color name="widget_night_text">#FFF6F1</color>
+    <color name="widget_night_soft">#CFC2DA</color>
+    <color name="widget_night_accent">#E3938F</color>
+    <color name="widget_night_chip">#E3938F</color>
+    <color name="widget_night_chip_text">#2A1716</color>
 </resources>
