@@ -86,12 +86,23 @@ fun focusLabel(min: Int) = if (min >= 60) "${min / 60}h ${min % 60}m" else "${mi
 /** Everything the app knows about its PC, shared by the service, UI and widget. */
 object Link {
     private lateinit var prefs: SharedPreferences
+    private val _theme = MutableStateFlow("auto")
+    /** "auto" (follow the phone), "day" or "night". */
+    val themeFlow: StateFlow<String> = _theme
+    var theme: String
+        get() = _theme.value
+        set(v) {
+            prefs.edit().putString("theme", v).apply()
+            _theme.value = v
+        }
+
     private val _ui = MutableStateFlow(LinkUi())
     val ui: StateFlow<LinkUi> = _ui
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
+        _theme.value = prefs.getString("theme", "auto") ?: "auto"
         _ui.value = LinkUi(
             conn = if (paired) Conn.Offline else Conn.Unpaired,
             pc = pcName,

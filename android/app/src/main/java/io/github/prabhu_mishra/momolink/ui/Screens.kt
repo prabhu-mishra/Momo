@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -203,7 +204,21 @@ private fun scheme(c: MomoColors, dark: Boolean): ColorScheme {
 
 @Composable
 fun MomoTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val mode by Link.themeFlow.collectAsStateWithLifecycle()
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (mode) {
+        "day" -> false
+        "night" -> true
+        else -> systemDark
+    }
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    androidx.compose.runtime.LaunchedEffect(dark, activity) {
+        // Status and navigation bar icons follow the chosen theme too.
+        activity?.enableEdgeToEdge(
+            if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+    }
     val c = if (dark) NightTokens else CreamTokens
     val type = Typography(
         displaySmall = Type.display, headlineSmall = Type.headline, titleLarge = fredoka(20, 24),
@@ -458,11 +473,53 @@ private fun Header(ui: LinkUi, onSettings: () -> Unit, modifier: Modifier = Modi
                 Text(text, style = nunito(13, 17), color = M.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        ThemeButton()
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier.size(44.dp).clip(CircleShape).background(M.surf).clickable(onClickLabel = "Settings", onClick = onSettings),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Settings, "Settings", tint = M.text, modifier = Modifier.size(22.dp)) }
     }
+}
+
+/** Day ↔ night in one tap. Shows what you switch to: the moon by day, the sun by night. */
+@Composable
+private fun ThemeButton() {
+    val night = M.bg == NightTokens.bg
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(M.surf)
+            .clickable(onClickLabel = if (night) "Switch to day" else "Switch to night") {
+                Link.theme = if (night) "day" else "night"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.animation.Crossfade(night, label = "theme") { isNight ->
+            if (isNight) SunGlyph(M.text, Modifier.size(22.dp)) else MoonGlyph(M.text, M.surf, Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun SunGlyph(color: Color, modifier: Modifier) = Canvas(modifier) {
+    val c = center
+    val r = size.minDimension * 0.2f
+    drawCircle(color, r, c)
+    val stroke = size.minDimension * 0.09f
+    for (i in 0 until 8) {
+        val a = Math.toRadians(i * 45.0)
+        val dx = kotlin.math.cos(a).toFloat()
+        val dy = kotlin.math.sin(a).toFloat()
+        val inner = size.minDimension * 0.33f
+        val outer = size.minDimension * 0.47f
+        drawLine(color, Offset(c.x + dx * inner, c.y + dy * inner), Offset(c.x + dx * outer, c.y + dy * outer), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun MoonGlyph(color: Color, bg: Color, modifier: Modifier) = Canvas(modifier) {
+    val r = size.minDimension * 0.4f
+    drawCircle(color, r, center)
+    drawCircle(bg, r * 0.9f, Offset(center.x + r * 0.55f, center.y - r * 0.4f))
 }
 
 @Composable
@@ -813,6 +870,25 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit, onApps: () -> Unit) {
             Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp).padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Section("Theme") {
+                val theme by Link.themeFlow.collectAsStateWithLifecycle()
+                val modes = listOf("auto" to "Auto", "day" to "Day", "night" to "Night")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    modes.forEachIndexed { i, (key, label) ->
+                        SegmentedButton(
+                            selected = theme == key,
+                            onClick = { Link.theme = key },
+                            shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = M.chip, activeContentColor = M.text,
+                                inactiveContainerColor = Color.Transparent, inactiveContentColor = M.soft,
+                                activeBorderColor = M.line, inactiveBorderColor = M.line,
+                            ),
+                        ) { Text(label, style = nunito(14, 18, FontWeight.ExtraBold), maxLines = 1) }
+                    }
+                }
+                Text("Auto follows your phone's dark mode. The sun and moon button on the home screen switches too.", style = nunito(12, 16), color = M.soft)
+            }
             Section("Momo's reminders on this device") {
                 Text("Task reminders, finished timers and breaks from your PC.", style = Type.body, color = M.soft)
                 val modes = listOf("off" to "Off", "away" to "When I'm away", "always" to "Always")

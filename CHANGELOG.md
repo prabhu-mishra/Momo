@@ -8,6 +8,7 @@ Notable changes included in the first public preview are recorded here.
 - **Reply from the PC:** chats that can be answered from the phone's notification (WhatsApp, Telegram, Messages…) get a Reply button on the desktop. Type, press Enter, and the phone sends it.
 - **Shared clipboard:** text copied on the PC lands on your devices. A device sends its clipboard with the "Send clipboard" Quick Settings tile, the button on the Momo Link notification, or Share → Send to PC, and Momo passes it on to your other devices. Copies that password managers mark as secret are never sent.
 - Switches for both in Settings → Devices and in the app.
+- **Day and night theme in Momo Link:** a sun/moon button on the home screen, and Auto / Day / Night in Settings (Auto follows the phone). Momo's pictures no longer show a faint box behind them on the light theme.
 
 ## v0.5.0 — Momo Link (PC side)
 
