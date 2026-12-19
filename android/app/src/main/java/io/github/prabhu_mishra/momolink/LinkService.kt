@@ -24,11 +24,8 @@ import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.LifecycleService
-import androidx.lifecycle.lifecycleScope
-import io.github.prabhu_mishra.momolink.widget.MomoWidget
-import kotlinx.coroutines.launch
+import io.github.prabhu_mishra.momolink.widget.MomoWidgetReceiver
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -317,7 +314,7 @@ class LinkService : LifecycleService() {
                     lastFocus = focus
                     if (focus) applyDnd() else restoreDnd()
                 }
-                lifecycleScope.launch { runCatching { MomoWidget().updateAll(this@LinkService) } }
+                MomoWidgetReceiver.updateAll(this)
             }
             "alert" -> Alerts.show(
                 this, o.optString("title"), o.optString("body"),
@@ -335,6 +332,7 @@ class LinkService : LifecycleService() {
         Link.moveHostFirst(host)
         Link.setConn(Conn.Online, pc)
         updateOngoing("Connected to $pc")
+        MomoWidgetReceiver.updateAll(this)
         while (queue.isNotEmpty()) socket.send(queue.removeFirst())
         lastBattery = -100
         sendBattery(registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))

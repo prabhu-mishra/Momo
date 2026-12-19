@@ -1,159 +1,136 @@
 package io.github.prabhu_mishra.momolink.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.AndroidRemoteViews
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.size
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import io.github.prabhu_mishra.momolink.Link
 import io.github.prabhu_mishra.momolink.LinkService
 import io.github.prabhu_mishra.momolink.MainActivity
-import io.github.prabhu_mishra.momolink.MomoState
 import io.github.prabhu_mishra.momolink.R
 import io.github.prabhu_mishra.momolink.focusLabel
 import io.github.prabhu_mishra.momolink.msg
 
-private val Cream = ColorProvider(Color(0xFFFFF6F1))
-private val Cocoa = ColorProvider(Color(0xFF4B3431))
-private val Soft = ColorProvider(Color(0xFF7D625C))
-private val Rose = ColorProvider(Color(0xFFB8625E))
-private val Chip = ColorProvider(Color(0xFFF6D3CC))
+/**
+ * Home-screen widget: Momo's timer (ticking on its own via Chronometer),
+ * Start/Pause, and the next 3 tasks to tick. Plain RemoteViews, so it needs
+ * no background jobs (some phones, like MIUI, hold those back).
+ */
+class MomoWidgetReceiver : AppWidgetProvider() {
 
-private val TaskKey = ActionParameters.Key<String>("task")
+    companion object {
+        private const val ACTION_TOGGLE = "io.github.prabhu_mishra.momolink.WIDGET_TOGGLE"
+        private const val ACTION_TICK = "io.github.prabhu_mishra.momolink.WIDGET_TICK"
+        private val ROWS = listOf(
+            Row(R.id.task1, R.id.task1_dot, R.id.task1_title, R.id.task1_time),
+            Row(R.id.task2, R.id.task2_dot, R.id.task2_title, R.id.task2_time),
+            Row(R.id.task3, R.id.task3_dot, R.id.task3_title, R.id.task3_time),
+        )
 
-/** Home-screen widget: timer (ticking on its own), Start/Pause, and 3 tasks to tick. */
-class MomoWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Link.init(context)
-        val state = Link.lastState()
-        provideContent { Content(context, state) }
-    }
-
-    @Composable
-    private fun Content(context: Context, state: MomoState?) {
-        Column(
-            GlanceModifier.fillMaxSize().background(Cream).cornerRadius(24.dp).padding(14.dp)
-                .clickable(actionStartActivity<MainActivity>()),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
-                Image(ImageProvider(R.drawable.momo_face), "Momo", GlanceModifier.size(34.dp).cornerRadius(17.dp))
-                Spacer(GlanceModifier.width(8.dp))
-                Column(GlanceModifier.defaultWeight()) {
-                    Text("Momo", style = TextStyle(color = Cocoa, fontWeight = FontWeight.Bold, fontSize = 15.sp))
-                    Text(
-                        if (state == null) "Open the app to pair" else "${state.doneToday} done · ${focusLabel(state.focusMin)} focus",
-                        style = TextStyle(color = Soft, fontSize = 11.sp),
-                        maxLines = 1,
-                    )
-                }
-            }
-            if (state == null) return@Column
-            Spacer(GlanceModifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
-                Box(GlanceModifier.defaultWeight()) {
-                    val t = state.timer
-                    if (t == null) {
-                        Text("No timer", style = TextStyle(color = Soft, fontSize = 15.sp))
-                    } else {
-                        AndroidRemoteViews(chronometer(context, t.msNow(), t.running, t.countsUp))
-                    }
-                }
-                Box(
-                    GlanceModifier.background(Chip).cornerRadius(16.dp).padding(horizontal = 14.dp, vertical = 7.dp)
-                        .clickable(actionRunCallback<TimerToggle>()),
-                ) {
-                    Text(
-                        when {
-                            state.timer == null -> "▶ Start"
-                            state.timer.running -> "⏸ Pause"
-                            else -> "▶ Resume"
-                        },
-                        style = TextStyle(color = Cocoa, fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                    )
-                }
-            }
-            Spacer(GlanceModifier.height(6.dp))
-            if (state.today.isEmpty()) {
-                Text("Nothing left for today ♡", style = TextStyle(color = Soft, fontSize = 13.sp))
-            }
-            state.today.take(3).forEach { task ->
-                Row(
-                    GlanceModifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .clickable(actionRunCallback<TickTask>(actionParametersOf(TaskKey to task.id))),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("○", style = TextStyle(color = if (task.high) Rose else Soft, fontSize = 15.sp))
-                    Spacer(GlanceModifier.width(8.dp))
-                    Text(task.title, style = TextStyle(color = Cocoa, fontSize = 13.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                    Text(
-                        if (task.overdue) "overdue" else task.time,
-                        style = TextStyle(color = if (task.overdue) Rose else Soft, fontSize = 11.sp),
-                    )
-                }
-            }
+        /** Redraws every Momo widget from the last state Momo sent. */
+        fun updateAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, MomoWidgetReceiver::class.java))
+            if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build(context))
         }
-    }
 
-    private fun chronometer(context: Context, ms: Long, running: Boolean, up: Boolean): RemoteViews =
-        RemoteViews(context.packageName, R.layout.widget_chrono).apply {
-            val now = SystemClock.elapsedRealtime()
-            val base = if (up) now - ms else now + ms
-            setChronometer(R.id.chrono, base, null, running)
-            setChronometerCountDown(R.id.chrono, !up)
+        private fun build(context: Context): RemoteViews {
+            Link.init(context)
+            val state = Link.ui.value.state ?: Link.lastState()
+            val v = RemoteViews(context.packageName, R.layout.widget_home)
+            v.setOnClickPendingIntent(
+                R.id.root,
+                PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+            )
+            if (state == null) {
+                v.setTextViewText(R.id.subtitle, if (Link.paired) "Waiting for Momo…" else "Open the app to pair")
+                v.setViewVisibility(R.id.timer_row, View.GONE)
+                ROWS.forEach { v.setViewVisibility(it.root, View.GONE) }
+                return v
+            }
+            v.setViewVisibility(R.id.timer_row, View.VISIBLE)
+            v.setImageViewResource(
+                R.id.mood,
+                when (state.mood) {
+                    "happy" -> R.drawable.momo_happy
+                    "pout" -> R.drawable.momo_pout
+                    "sleepy" -> R.drawable.momo_sleepy
+                    else -> R.drawable.momo_idle
+                },
+            )
+            v.setTextViewText(R.id.subtitle, "${state.doneToday} done · ${focusLabel(state.focusMin)} focus")
+
+            val t = state.timer
+            if (t == null) {
+                v.setViewVisibility(R.id.chrono, View.GONE)
+                v.setViewVisibility(R.id.no_timer, View.VISIBLE)
+            } else {
+                v.setViewVisibility(R.id.chrono, View.VISIBLE)
+                v.setViewVisibility(R.id.no_timer, View.GONE)
+                val now = SystemClock.elapsedRealtime()
+                val ms = t.msNow(now)
+                v.setChronometer(R.id.chrono, if (t.countsUp) now - ms else now + ms, null, t.running)
+                v.setChronometerCountDown(R.id.chrono, !t.countsUp)
+            }
+            v.setTextViewText(
+                R.id.toggle,
+                when {
+                    t == null -> "▶ Start"
+                    t.running -> "⏸ Pause"
+                    else -> "▶ Resume"
+                },
+            )
+            v.setOnClickPendingIntent(R.id.toggle, broadcast(context, ACTION_TOGGLE, null, 1))
+
+            v.setViewVisibility(R.id.empty, if (state.today.isEmpty()) View.VISIBLE else View.GONE)
+            val accent = context.getColor(R.color.widget_accent)
+            val soft = context.getColor(R.color.widget_soft)
+            ROWS.forEachIndexed { i, row ->
+                val task = state.today.getOrNull(i)
+                if (task == null) {
+                    v.setViewVisibility(row.root, View.GONE)
+                    return@forEachIndexed
+                }
+                v.setViewVisibility(row.root, View.VISIBLE)
+                v.setTextViewText(row.title, task.title)
+                v.setTextViewText(row.time, if (task.overdue) "overdue" else task.time)
+                v.setTextColor(row.time, if (task.overdue) accent else soft)
+                v.setTextColor(row.dot, if (task.high) accent else soft)
+                v.setOnClickPendingIntent(row.root, broadcast(context, ACTION_TICK, task.id, 10 + i))
+            }
+            return v
         }
-}
 
-class MomoWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = MomoWidget()
-}
-
-class TimerToggle : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        LinkService.send(context, msg("timer", "action" to "toggle"))
+        private fun broadcast(context: Context, action: String, taskId: String?, code: Int) =
+            PendingIntent.getBroadcast(
+                context, code,
+                Intent(context, MomoWidgetReceiver::class.java).setAction(action).putExtra("taskId", taskId),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
     }
-}
 
-class TickTask : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[TaskKey] ?: return
-        Link.init(context)
-        Link.markDone(id)
-        LinkService.send(context, msg("toggle_task", "id" to id))
+    private data class Row(val root: Int, val dot: Int, val title: Int, val time: Int)
+
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        mgr.updateAppWidget(ids, build(context))
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_TOGGLE -> LinkService.send(context, msg("timer", "action" to "toggle"))
+            ACTION_TICK -> {
+                val id = intent.getStringExtra("taskId") ?: return
+                Link.init(context)
+                Link.markDone(id)
+                updateAll(context)
+                LinkService.send(context, msg("toggle_task", "id" to id))
+            }
+            else -> super.onReceive(context, intent)
+        }
     }
 }

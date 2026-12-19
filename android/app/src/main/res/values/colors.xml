@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_bg">#F8DDD3</color>
-    <color name="cream">#FFF6F1</color>
-    <color name="night">#221B32</color>
+    <color name="window_bg">#FFF6F1</color>
+    <color name="widget_bg">#FFF6F1</color>
+    <color name="widget_text">#4B3431</color>
+    <color name="widget_soft">#7D625C</color>
+    <color name="widget_accent">#B8625E</color>
+    <color name="widget_chip">#F6D3CC</color>
+    <color name="widget_chip_text">#4B3431</color>
 </resources>

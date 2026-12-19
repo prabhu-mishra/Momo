@@ -32,6 +32,8 @@ class MomoLinkApp : Application() {
                 description = "Task reminders, finished timers and breaks from Momo"
             },
         )
+        // Draw widgets right away (also after an app update) from the last state.
+        runCatching { io.github.prabhu_mishra.momolink.widget.MomoWidgetReceiver.updateAll(this) }
     }
 }
 
