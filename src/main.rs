@@ -15,6 +15,7 @@ mod mpris;
 mod settings;
 mod sound;
 mod stats;
+mod sysinfo;
 mod status;
 mod tasks;
 mod timer;
@@ -39,7 +40,7 @@ fn print_help() {
          momo link remove ID       Unpair a device\n\n\
          Options (sent to the running Momo, which starts if needed):\n  \
          --quit                 Ask a running Momo to say goodbye and exit\n  \
-         --open PANEL           Open menu, settings, tasks, timer or memories\n  \
+         --open PANEL           Open menu, settings, tasks, timer, memories or health\n  \
          --quick-add            Pop up a one-line box to add a task\n  \
          --add TEXT             Add a task, e.g. --add \"Gym kal 7pm !\"\n  \
          --done ID              Tick off (or untick) the task with this id\n  \
@@ -99,11 +100,11 @@ fn main() -> glib::ExitCode {
             "--quit" => quit_request = true,
             "--quick-add" => forwarded.extend(["--open".into(), "quickadd".into()]),
             "--open" => match args.next() {
-                Some(p) if matches!(p.as_str(), "settings" | "tasks" | "timer" | "memories" | "menu" | "quickadd") => {
+                Some(p) if matches!(p.as_str(), "settings" | "tasks" | "timer" | "memories" | "menu" | "quickadd" | "health") => {
                     forwarded.extend(["--open".into(), p])
                 }
                 _ => {
-                    eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories");
+                    eprintln!("momo: --open needs one of: menu, settings, tasks, timer, memories, health");
                     return glib::ExitCode::FAILURE;
                 }
             },
@@ -203,6 +204,7 @@ fn main() -> glib::ExitCode {
                     }
                     "menu" => p.menu = true,
                     "quickadd" => p.quick_add = true,
+                    "health" => p.system = true,
                     _ => {}
                 })
             });

@@ -85,6 +85,7 @@ The desktop image above is the full-screen companion view. The rest of the galle
 - **Your rhythm:** focus minutes and finished tasks per day, a 🔥 streak, a weekly bar chart in Our Moments, and an automatic weekly recap saved as a moment. The daily greeting mentions your next deadline.
 - **Timers:** Countdown, Stopwatch, and Brake Time (pomodoro) with a fullscreen view. Timers keep running while hidden and recover from a restart using wall-clock time.
 - **Our Moments:** a local journal for your notes and for task, focus, and affinity milestones. It lives in its own Settings tab; `momo --open memories` jumps straight to it.
+- **PC health:** right-click → PC Health (or `momo --open health`) shows CPU, memory, CPU temperature, disk, fans and uptime, read from /proc and /sys. In the background Momo looks every 30 seconds and speaks up when the PC runs hot (90 °C), the CPU is stuck at full speed for 2 minutes, or memory or the disk is nearly full, at most once every 30 minutes and never over a fullscreen app. She leaves a sleeping laptop GPU alone. Switch it off in Settings → Care.
 - **Music Awareness:** shows the track and artist from any MPRIS player. Momo listens to D-Bus signals rather than polling, never controls playback, and never captures audio.
 
 ## Status bar (Waybar)

@@ -25,7 +25,7 @@ const PAGES: [&str; 7] = ["General", "Appearance", "Behaviour", "Personality", "
 
 /// Care switches: (key, title, detail, default, optional minutes spinner (key, default, min, max)).
 type Spin = Option<(&'static str, f64, f64, f64)>;
-const CARE: [(&str, &str, &str, bool, Spin); 9] = [
+const CARE: [(&str, &str, &str, bool, Spin); 10] = [
     ("taskRemindersEnabled", "Task reminders", "15 min before and when a timed task is due", true, None),
     ("desktopNotificationsEnabled", "Desktop notifications", "Also send reminders and low battery as notifications", true, None),
     ("waterReminderEnabled", "Water", "A gentle paani reminder", true, Some(("waterReminderMinutes", 60.0, 15.0, 240.0))),
@@ -35,6 +35,7 @@ const CARE: [(&str, &str, &str, bool, Spin); 9] = [
     ("awayDetectionEnabled", "Away detection", "Momo naps when you step away; breaks restart", true, Some(("awayMinutes", 5.0, 1.0, 60.0))),
     ("pauseFocusWhenAway", "Pause focus when away", "Brake Time focus pauses until you're back", true, None),
     ("batteryWarningsEnabled", "Battery warnings", "At 20%, 10% and 5% while unplugged", true, None),
+    ("systemCareEnabled", "PC health", "Momo speaks up when the PC runs hot or memory or the disk is nearly full", true, None),
 ];
 const BEDTIME_HOURS: [i64; 7] = [21, 22, 23, 0, 1, 2, 3];
 

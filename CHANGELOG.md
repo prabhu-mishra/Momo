@@ -5,6 +5,7 @@ Notable changes included in the first public preview are recorded here.
 ## Unreleased — Momo Link notifications and clipboard
 
 - **Cute effects on the desktop:** hearts and a squish on a headpat, sparkles when Momo is happy, an anger mark when she pouts, and a "?" when she's curious. No CPU is used while nothing plays, and Reduced Motion turns them off.
+- **PC health:** a card with CPU, memory, temperature, disk, fans and uptime (right-click → PC Health, or `momo --open health`). Momo speaks up when the PC runs hot or memory or the disk is nearly full. Settings → Care → PC health switches it off.
 - `momo --react EXPRESSION` gives Momo a headpat (or another expression) from a keybind or script.
 
 - **Phone notifications on the PC:** every app's notifications show up as desktop notifications (silent and system ones stay on the phone), plus a short Momo bubble. Turn off "All apps" in Momo Link to pick apps instead. A notification cleared on the phone goes away on the PC too.

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 mod calendar_sync;
 mod care;
 pub mod link;
+pub mod system;
 
 pub const BASE_W: f64 = 300.0;
 pub const BASE_H: f64 = 340.0;
@@ -239,6 +240,8 @@ pub struct Panels {
     pub timer: bool,
     pub fullscreen: bool,
     pub quick_add: bool,
+    /// The PC health card.
+    pub system: bool,
     /// The box for replying to a phone notification.
     pub phone_reply: bool,
 }
@@ -361,6 +364,10 @@ pub struct Brain {
     /// Send the full state to every device on the next sync.
     pub link_resend: bool,
     link_battery_warned: std::collections::HashMap<String, u8>,
+    /// The latest look at the PC, and when each PC warning was last given.
+    pub system_reading: Option<system::SysReading>,
+    system_busy_since: Option<i64>,
+    system_warned: std::collections::HashMap<&'static str, i64>,
 
     reactive: Reactive,
 }
@@ -517,6 +524,9 @@ impl Brain {
             link_rev: 0,
             link_resend: false,
             link_battery_warned: Default::default(),
+            system_reading: None,
+            system_busy_since: None,
+            system_warned: Default::default(),
             reactive: Reactive::default(),
         };
         if join(&brain.milestones) != stored_text {

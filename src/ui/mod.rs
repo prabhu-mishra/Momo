@@ -12,6 +12,7 @@ pub mod moments_page;
 pub mod panel;
 pub mod pet;
 pub mod phone_reply;
+pub mod system_card;
 pub mod quick_add;
 pub mod settings_window;
 pub mod tasks_window;
@@ -45,6 +46,12 @@ pub struct Ctx {
     fullscreen: RefCell<Option<Rc<timer_window::Fullscreen>>>,
     quick_win: RefCell<Option<Rc<quick_add::QuickAdd>>>,
     reply_win: RefCell<Option<Rc<phone_reply::PhoneReply>>>,
+    system_win: RefCell<Option<Rc<system_card::SystemCard>>>,
+    /// The latest PC sample and the disk (used, total), for the health card.
+    pub system: RefCell<Option<(crate::sysinfo::Snapshot, Option<(u64, u64)>)>>,
+    sampler: RefCell<crate::sysinfo::Sampler>,
+    /// The sampling timer and its period in seconds.
+    sys_timer: RefCell<Option<(u32, glib::SourceId)>>,
     idle: RefCell<Option<Idle>>,
     battery: RefCell<Option<Battery>>,
     calendar_busy: Cell<bool>,
@@ -116,6 +123,10 @@ impl Ctx {
             fullscreen: RefCell::new(None),
             quick_win: RefCell::new(None),
             reply_win: RefCell::new(None),
+            system_win: RefCell::new(None),
+            system: RefCell::new(None),
+            sampler: RefCell::new(Default::default()),
+            sys_timer: RefCell::new(None),
             idle: RefCell::new(None),
             battery: RefCell::new(None),
             calendar_busy: Cell::new(false),
@@ -534,6 +545,8 @@ impl Ctx {
         self.sync_window(&self.fullscreen, panels.fullscreen, timer_window::Fullscreen::new);
         self.sync_window(&self.quick_win, panels.quick_add, quick_add::QuickAdd::new);
         self.sync_window(&self.reply_win, panels.phone_reply, phone_reply::PhoneReply::new);
+        self.sync_window(&self.system_win, panels.system, system_card::SystemCard::new);
+        self.sync_system(panels.system);
         self.sync_watchers(idle_ms, battery_on);
         self.sync_calendars();
         self.sync_link();
@@ -552,6 +565,61 @@ impl Ctx {
         }
 
         self.arm_scheduler();
+    }
+
+    /// PC health sampling: every 2 s while the card is open, every 30 s in
+    /// the background for Momo's warnings, and not at all when both are off.
+    fn sync_system(self: &Rc<Self>, card_open: bool) {
+        let care = {
+            let b = self.brain.borrow();
+            b.flag("systemCareEnabled", true) && !b.shutting_down
+        };
+        let want = if card_open { Some(2) } else if care { Some(30) } else { None };
+        let current = self.sys_timer.borrow().as_ref().map(|(s, _)| *s);
+        if want == current {
+            return;
+        }
+        if let Some((_, id)) = self.sys_timer.borrow_mut().take() {
+            id.remove();
+        }
+        let Some(secs) = want else { return };
+        let weak = Rc::downgrade(self);
+        let id = glib::timeout_add_seconds_local(secs, move || match weak.upgrade() {
+            Some(ctx) => {
+                ctx.sample_system();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+        *self.sys_timer.borrow_mut() = Some((secs, id));
+        // A first look right away (the CPU figure needs two samples).
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.sample_system();
+            }
+        });
+    }
+
+    fn sample_system(self: &Rc<Self>) {
+        let snap = self.sampler.borrow_mut().sample();
+        let disk = gio::File::for_path("/")
+            .query_filesystem_info("filesystem::size,filesystem::free", gio::Cancellable::NONE)
+            .ok()
+            .map(|info| {
+                let size = info.attribute_uint64("filesystem::size");
+                let free = info.attribute_uint64("filesystem::free");
+                (size.saturating_sub(free), size)
+            })
+            .filter(|(_, size)| *size > 0);
+        let reading = crate::brain::system::SysReading {
+            cpu: snap.cpu,
+            mem_pct: snap.mem_pct(),
+            temp: snap.temp,
+            disk_pct: disk.map(|(u, t)| u as f64 * 100.0 / t as f64),
+        };
+        *self.system.borrow_mut() = Some((snap, disk));
+        self.act(move |b| b.system_sample(reading, crate::clock::now_ms()));
     }
 
     /// Away detection and battery watchers live only while enabled.
