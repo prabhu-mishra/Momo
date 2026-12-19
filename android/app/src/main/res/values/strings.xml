@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Momo Link</string>
+    <string name="widget_description">Momo\'s timer and today\'s tasks</string>
+</resources>
