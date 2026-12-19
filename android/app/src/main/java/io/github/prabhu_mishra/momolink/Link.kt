@@ -152,9 +152,13 @@ object Link {
         get() = prefs.getBoolean("sendCalls", false)
         set(v) = prefs.edit().putBoolean("sendCalls", v).apply()
     var notifEnabled: Boolean
-        get() = prefs.getBoolean("notifEnabled", false)
+        get() = prefs.getBoolean("notifEnabled", true)
         set(v) = prefs.edit().putBoolean("notifEnabled", v).apply()
-    /** Package names whose notifications go to the PC. */
+    /** Every app's notifications go to the PC (the default), not only the picked ones. */
+    var notifAll: Boolean
+        get() = prefs.getBoolean("notifAll", true)
+        set(v) = prefs.edit().putBoolean("notifAll", v).apply()
+    /** Package names whose notifications go to the PC when not all apps do. */
     var notifApps: Set<String>
         get() = prefs.getStringSet("notifApps", emptySet())!!.toSet()
         set(v) = prefs.edit().putStringSet("notifApps", v).apply()

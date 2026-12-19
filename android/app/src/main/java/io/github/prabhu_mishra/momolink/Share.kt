@@ -2,6 +2,8 @@ package io.github.prabhu_mishra.momolink
 
 import android.app.Activity
 import android.app.Notification
+import android.app.NotificationManager
+import android.app.RemoteInput
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -28,21 +30,36 @@ class NotifListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         Link.init(this)
-        if (!Link.notifEnabled || sbn.packageName == packageName || sbn.packageName !in Link.notifApps) return
+        if (!Link.notifEnabled || sbn.packageName == packageName) return
         val n = sbn.notification
         if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (Link.notifAll) {
+            // All apps: leave out the noise (system, silent, progress, media).
+            if (sbn.packageName in QUIET_PACKAGES) return
+            if (n.category in QUIET_CATEGORIES) return
+            if (n.flags and Notification.FLAG_LOCAL_ONLY != 0) return
+            val r = Ranking()
+            if (currentRanking?.getRanking(sbn.key, r) == true && r.importance < NotificationManager.IMPORTANCE_DEFAULT) return
+        } else if (sbn.packageName !in Link.notifApps) {
+            return
+        }
         val e = n.extras
         val title = (e.getCharSequence(Notification.EXTRA_TITLE) ?: "").toString().trim()
         val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT) ?: "")
             .toString().trim()
         if (title.isEmpty() && text.isEmpty()) return
+        val replyAction = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        if (replyAction != null) {
+            replies[sbn.key] = Reply(replyAction, title.ifEmpty { "them" })
+            while (replies.size > 100) replies.remove(replies.keys.first())
+        }
         val hash = (title + "\u0000" + text).hashCode()
         if (sent[sbn.key] == hash) return
         val app = runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         }.getOrDefault(sbn.packageName)
         val delivered = LinkService.sendIfOnline(
-            msg("notif", "key" to sbn.key, "app" to sbn.packageName, "appName" to app, "title" to title, "text" to text.take(1000)),
+            msg("notif", "key" to sbn.key, "app" to sbn.packageName, "appName" to app, "title" to title, "text" to text.take(1000), "reply" to (replyAction != null)),
         )
         if (delivered) {
             sent[sbn.key] = hash
@@ -51,10 +68,39 @@ class NotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        replies.remove(sbn.key)
         if (sent.remove(sbn.key) != null) LinkService.sendIfOnline(msg("notif_removed", "key" to sbn.key))
     }
 
+    private class Reply(val action: Notification.Action, val to: String)
+
     companion object {
+        private val QUIET_PACKAGES = setOf("android", "com.android.systemui", "com.android.providers.downloads")
+        private val QUIET_CATEGORIES = setOf(
+            Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE, Notification.CATEGORY_TRANSPORT,
+            Notification.CATEGORY_SYSTEM, Notification.CATEGORY_STATUS, Notification.CATEGORY_NAVIGATION,
+        )
+        private val replies = java.util.Collections.synchronizedMap(LinkedHashMap<String, Reply>())
+
+        /**
+         * Answers a notification with [text] the way its own reply box would
+         * (WhatsApp, Telegram, Messages…). Returns (ok, who, why-not).
+         */
+        fun reply(context: Context, key: String, text: String): Triple<Boolean, String, String> {
+            val r = replies[key] ?: return Triple(false, "them", "That chat can't be answered anymore.")
+            return try {
+                val inputs = r.action.remoteInputs
+                val results = Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
+                val intent = Intent()
+                RemoteInput.addResultsToIntent(inputs, intent, results)
+                r.action.actionIntent.send(context, 0, intent)
+                replies.remove(key)
+                Triple(true, r.to, "")
+            } catch (e: Exception) {
+                Triple(false, r.to, "The phone couldn't send it.")
+            }
+        }
+
         fun hasAccess(context: Context) =
             context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
     }

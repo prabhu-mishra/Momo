@@ -335,6 +335,11 @@ class LinkService : LifecycleService() {
             )
             "prefs" -> Link.alerts = o.optString("alerts", Link.alerts)
             "clip" -> Clip.receive(this, o.optString("text"))
+            "reply" -> {
+                val key = o.optString("key")
+                val (ok, to, why) = NotifListener.reply(this, key, o.optString("text"))
+                ws?.send(msg("replied", "key" to key, "ok" to ok, "to" to to, "message" to why))
+            }
             "result" -> Link.say(o.optString("message"))
         }
     }

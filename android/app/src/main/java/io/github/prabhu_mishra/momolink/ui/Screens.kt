@@ -873,16 +873,21 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit, onApps: () -> Unit) {
                 }
                 if (notif && access) {
                     val count = Link.notifApps.size
+                    val all = Link.notifAll
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.surfHigh)
                             .clickable(onClick = onApps).padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Choose apps", style = Type.bodyLarge, color = M.text)
+                            Text("Which apps", style = Type.bodyLarge, color = M.text)
                             Text(
-                                if (count == 0) "None yet: nothing is sent" else "$count app${if (count == 1) "" else "s"}",
-                                style = nunito(13, 17), color = if (count == 0) M.primary else M.soft,
+                                when {
+                                    all -> "All apps (silent ones stay on the phone)"
+                                    count == 0 -> "None picked: nothing is sent"
+                                    else -> "$count app${if (count == 1) "" else "s"} picked"
+                                },
+                                style = nunito(13, 17), color = if (!all && count == 0) M.primary else M.soft,
                             )
                         }
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = M.soft, modifier = Modifier.size(20.dp))
@@ -1004,6 +1009,7 @@ fun AppPickerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     var chosen by remember { mutableStateOf(Link.notifApps) }
+    var all by remember { mutableStateOf(Link.notifAll) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1034,10 +1040,27 @@ fun AppPickerScreen(onBack: () -> Unit) {
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = M.text, modifier = Modifier.size(22.dp)) }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Choose apps", style = Type.headline, color = M.text)
-                Text("Only these send notifications to the PC", style = nunito(13, 17), color = M.soft)
+                Text("Which apps", style = Type.headline, color = M.text)
+                Text("Whose notifications go to the PC", style = nunito(13, 17), color = M.soft)
             }
         }
+        Row(
+            Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.surf)
+                .clickable { all = !all; Link.notifAll = all }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("All apps", style = Type.bodyLarge, color = M.text)
+                Text(
+                    if (all) "Everything except silent and system notifications. Turn off to pick apps."
+                    else "Only the apps you switch on below",
+                    style = nunito(13, 17), color = M.soft,
+                )
+            }
+            Switch(checked = all, onCheckedChange = { all = it; Link.notifAll = it })
+        }
+        if (all) return@Column
+        Spacer(Modifier.height(12.dp))
         InputBar(query, { query = it }, "Search apps", leading = false, modifier = Modifier.padding(horizontal = 20.dp))
         val list = apps
         if (list == null) {
