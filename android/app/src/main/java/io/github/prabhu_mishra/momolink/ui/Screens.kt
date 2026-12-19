@@ -97,6 +97,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -122,6 +124,7 @@ import io.github.prabhu_mishra.momolink.Link
 import io.github.prabhu_mishra.momolink.LinkService
 import io.github.prabhu_mishra.momolink.LinkUi
 import io.github.prabhu_mishra.momolink.MomoState
+import io.github.prabhu_mishra.momolink.NotifListener
 import io.github.prabhu_mishra.momolink.R
 import io.github.prabhu_mishra.momolink.TaskItem
 import io.github.prabhu_mishra.momolink.focusLabel
@@ -232,7 +235,7 @@ private fun effectiveMood(ui: LinkUi, s: MomoState) =
 @Composable
 fun MomoApp(onPair: (String) -> Unit) {
     val ui by Link.ui.collectAsStateWithLifecycle()
-    var settings by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf("home") }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(ui.messageId) { ui.message?.let { snackbar.showSnackbar(it) } }
 
@@ -240,8 +243,9 @@ fun MomoApp(onPair: (String) -> Unit) {
         Box(Modifier.safeDrawingPadding()) {
             when {
                 !Link.paired && ui.conn != Conn.Online -> PairScreen(ui, onPair)
-                settings -> SettingsScreen(ui, onBack = { settings = false })
-                else -> HomeScreen(ui, onSettings = { settings = true })
+                screen == "apps" -> AppPickerScreen(onBack = { screen = "settings" })
+                screen == "settings" -> SettingsScreen(ui, onBack = { screen = "home" }, onApps = { screen = "apps" })
+                else -> HomeScreen(ui, onSettings = { screen = "settings" })
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
@@ -611,11 +615,11 @@ private fun InputBar(
     placeholder: String,
     leading: Boolean,
     modifier: Modifier = Modifier,
-    onSubmit: () -> Unit,
+    onSubmit: (() -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(20.dp)).background(M.surfHigh)
-            .padding(start = 16.dp, end = 6.dp),
+            .padding(start = 16.dp, end = if (onSubmit == null) 16.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -628,12 +632,12 @@ private fun InputBar(
                 singleLine = true,
                 textStyle = nunito(15, 20).copy(color = M.text),
                 cursorBrush = SolidColor(M.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                keyboardOptions = KeyboardOptions(imeAction = if (onSubmit == null) ImeAction.Search else ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmit?.invoke() }),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
             )
         }
-        Box(
+        if (onSubmit != null) Box(
             Modifier.size(40.dp).clip(CircleShape).background(if (value.isBlank()) M.chip else M.primary)
                 .clickable(enabled = value.isNotBlank(), onClickLabel = "Send", onClick = onSubmit),
             contentAlignment = Alignment.Center,
@@ -780,7 +784,7 @@ private fun TaskRow(task: TaskItem, ticking: Boolean, onTick: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------------
 
 @Composable
-fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
+fun SettingsScreen(ui: LinkUi, onBack: () -> Unit, onApps: () -> Unit) {
     val context = LocalContext.current
     var alerts by remember { mutableStateOf(Link.alerts) }
     var battery by remember { mutableStateOf(Link.sendBattery) }
@@ -844,6 +848,66 @@ fun SettingsScreen(ui: LinkUi, onBack: () -> Unit) {
                             calls = on; Link.sendCalls = on; prefsChanged()
                         }
                     }
+                }
+            }
+            Section("Notifications & clipboard") {
+                var notif by remember { mutableStateOf(Link.notifEnabled) }
+                var clip by remember { mutableStateOf(Link.clipReceive) }
+                val access = remember(tick) { NotifListener.hasAccess(context) }
+                val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                androidx.compose.runtime.DisposableEffect(lifecycle) {
+                    val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                        if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++
+                    }
+                    lifecycle.lifecycle.addObserver(obs)
+                    onDispose { lifecycle.lifecycle.removeObserver(obs) }
+                }
+                ToggleRow("Notifications on the PC", "Messages from the apps you pick show up on your PC", notif && access) { on ->
+                    if (on && !access) {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    notif = on; Link.notifEnabled = on
+                }
+                if (notif && !access) {
+                    Text("Allow Momo Link under “Notification access”, then come back.", style = nunito(12, 16, FontWeight.Bold), color = M.primary)
+                }
+                if (notif && access) {
+                    val count = Link.notifApps.size
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.surfHigh)
+                            .clickable(onClick = onApps).padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Choose apps", style = Type.bodyLarge, color = M.text)
+                            Text(
+                                if (count == 0) "None yet: nothing is sent" else "$count app${if (count == 1) "" else "s"}",
+                                style = nunito(13, 17), color = if (count == 0) M.primary else M.soft,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = M.soft, modifier = Modifier.size(20.dp))
+                    }
+                }
+                ToggleRow("Clipboard from the PC", "Text you copy on the PC lands on this device's clipboard", clip) {
+                    clip = it; Link.clipReceive = it
+                }
+                Text(
+                    "To send this device's clipboard: the “Send clipboard” Quick Settings tile, the button on the Momo Link notification, or Share → Send to PC.",
+                    style = nunito(13, 17), color = M.soft,
+                )
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    OutlinedButton(
+                        onClick = {
+                            context.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                                io.github.prabhu_mishra.momolink.ClipTileService.component(context),
+                                "Send clipboard",
+                                android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_stat_momo),
+                                context.mainExecutor,
+                            ) {}
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, M.line),
+                    ) { Text("Add the tile to Quick Settings", style = nunito(14, 18, FontWeight.ExtraBold), color = M.text) }
                 }
             }
             Section("Focus") {
@@ -930,3 +994,79 @@ private fun ToggleRow(title: String, detail: String, checked: Boolean, onChange:
 
 /** True when the app may post notifications (Android 13+ asks). */
 fun Context.canNotify() = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+// ---- choosing apps for notifications ----------------------------------------------------------
+
+private data class AppEntry(val pkg: String, val label: String, val icon: androidx.compose.ui.graphics.ImageBitmap?)
+
+@Composable
+fun AppPickerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
+    var chosen by remember { mutableStateOf(Link.notifApps) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val pm = context.packageManager
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.applicationInfo }
+                .filter { it.packageName != context.packageName }
+                .distinctBy { it.packageName }
+                .map { info ->
+                    val icon = runCatching {
+                        pm.getApplicationIcon(info).toBitmap(96, 96).asImageBitmap()
+                    }.getOrNull()
+                    AppEntry(info.packageName, pm.getApplicationLabel(info).toString(), icon)
+                }
+                .sortedBy { it.label.lowercase() }
+        }
+    }
+    fun toggle(pkg: String) {
+        chosen = if (pkg in chosen) chosen - pkg else chosen + pkg
+        Link.notifApps = chosen
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(M.surf).clickable(onClickLabel = "Back", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = M.text, modifier = Modifier.size(22.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Choose apps", style = Type.headline, color = M.text)
+                Text("Only these send notifications to the PC", style = nunito(13, 17), color = M.soft)
+            }
+        }
+        InputBar(query, { query = it }, "Search apps", leading = false, modifier = Modifier.padding(horizontal = 20.dp))
+        val list = apps
+        if (list == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading apps…", style = Type.body, color = M.soft) }
+            return@Column
+        }
+        val shown = list.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
+            .sortedByDescending { it.pkg in Link.notifApps }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 40.dp),
+        ) {
+            items(shown, key = { it.pkg }) { app ->
+                Row(
+                    Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(16.dp))
+                        .clickable { toggle(app.pkg) }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val icon = app.icon
+                    if (icon != null) {
+                        Image(icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+                    } else {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(M.chip))
+                    }
+                    Text(app.label, Modifier.weight(1f), style = Type.bodyLarge, color = M.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Switch(checked = app.pkg in chosen, onCheckedChange = { toggle(app.pkg) })
+                }
+            }
+        }
+    }
+}

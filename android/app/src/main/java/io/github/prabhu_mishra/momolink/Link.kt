@@ -151,6 +151,16 @@ object Link {
     var sendCalls: Boolean
         get() = prefs.getBoolean("sendCalls", false)
         set(v) = prefs.edit().putBoolean("sendCalls", v).apply()
+    var notifEnabled: Boolean
+        get() = prefs.getBoolean("notifEnabled", false)
+        set(v) = prefs.edit().putBoolean("notifEnabled", v).apply()
+    /** Package names whose notifications go to the PC. */
+    var notifApps: Set<String>
+        get() = prefs.getStringSet("notifApps", emptySet())!!.toSet()
+        set(v) = prefs.edit().putStringSet("notifApps", v).apply()
+    var clipReceive: Boolean
+        get() = prefs.getBoolean("clipReceive", true)
+        set(v) = prefs.edit().putBoolean("clipReceive", v).apply()
     var dndFocus: Boolean
         get() = prefs.getBoolean("dndFocus", false)
         set(v) = prefs.edit().putBoolean("dndFocus", v).apply()

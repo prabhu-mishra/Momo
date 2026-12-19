@@ -37,6 +37,16 @@ pub struct Device {
     pub last_seen_ms: i64,
 }
 
+/// Clipboard text larger than this isn't shared (a message is at most 64 KB).
+pub const MAX_CLIP: usize = 48 * 1024;
+
+/// A phone notification mirrored on the desktop.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PhoneNote {
+    Show { id: String, title: String, body: String },
+    Withdraw { id: String },
+}
+
 fn default_alerts() -> String {
     "away".into()
 }
@@ -208,8 +218,72 @@ impl Brain {
                     self.show_interaction(&format!("📞 {name} baj raha hai"), "Koi call kar raha hai!", 2, None, 15_000, false, true);
                 }
             }
+            "notif" => self.link_phone_notification(id, msg),
+            "notif_removed" => {
+                if let Some(key) = msg["key"].as_str() {
+                    self.phone_notes.push(PhoneNote::Withdraw { id: note_id(id, key) });
+                }
+            }
+            "clip" => {
+                let text = msg["text"].as_str().unwrap_or("");
+                if self.flag("linkClipboard", true) && !text.is_empty() && text.len() <= MAX_CLIP && text != self.link_last_clip {
+                    self.link_last_clip = text.to_string();
+                    self.clip_out = Some(text.to_string());
+                    // Pass it on to the other devices too (phone → PC → tablet).
+                    self.link_broadcast_clip(Some(id));
+                }
+            }
             "sync" => self.link_resend = true,
             _ => {}
+        }
+    }
+
+    fn link_phone_notification(&mut self, id: &str, msg: &Value) {
+        if !self.flag("linkNotifications", true) {
+            return;
+        }
+        let key = msg["key"].as_str().unwrap_or("");
+        let app = msg["appName"].as_str().unwrap_or("").trim();
+        let title = msg["title"].as_str().unwrap_or("").trim();
+        let text = msg["text"].as_str().unwrap_or("").trim();
+        if key.is_empty() || (title.is_empty() && text.is_empty()) {
+            return;
+        }
+        let clip = |s: &str, n: usize| -> String {
+            if s.chars().count() > n { s.chars().take(n).collect::<String>() + "…" } else { s.to_string() }
+        };
+        let head = match (app.is_empty(), title.is_empty()) {
+            (false, false) => format!("{title} · {app}"),
+            (false, true) => app.to_string(),
+            _ => title.to_string(),
+        };
+        self.phone_notes.push(PhoneNote::Show { id: note_id(id, key), title: clip(&head, 80), body: clip(text, 400) });
+        if !self.panels.fullscreen && self.flag("linkNotificationBubbles", true) {
+            let who = if title.is_empty() { app } else { title };
+            self.show_interaction(&format!("📱 {}", clip(who, 40)), &clip(text, 120), 6, None, 7_000, false, true);
+        }
+    }
+
+    /// The PC clipboard changed (copied on the PC, or set from a device).
+    /// `announce` is false for what was already there when watching began.
+    pub fn link_pc_clipboard(&mut self, text: &str, announce: bool) {
+        if text.is_empty() || text.len() > MAX_CLIP || text == self.link_last_clip {
+            return;
+        }
+        self.link_last_clip = text.to_string();
+        if announce {
+            self.link_broadcast_clip(None);
+        }
+    }
+
+    fn link_broadcast_clip(&mut self, except: Option<&str>) {
+        if !self.link_enabled() || !self.flag("linkClipboard", true) {
+            return;
+        }
+        let msg = json!({ "type": "clip", "text": self.link_last_clip }).to_string();
+        let ids: Vec<String> = self.link_online.iter().filter(|d| Some(d.as_str()) != except).cloned().collect();
+        for d in ids {
+            self.link_outbox.push((d, msg.clone()));
         }
     }
 
@@ -292,6 +366,15 @@ impl Brain {
         state["type"] = json!("state");
         (key, state.to_string())
     }
+}
+
+/// The desktop notification id for a device's notification.
+fn note_id(device: &str, key: &str) -> String {
+    let mut h = 0u64;
+    for b in key.bytes() {
+        h = h.wrapping_mul(31).wrapping_add(b as u64);
+    }
+    format!("phone-{device}-{h:x}")
 }
 
 #[cfg(test)]
@@ -384,6 +467,42 @@ mod tests {
         assert_eq!(b.link_battery_warned["p"], 3);
         b.link_message("p", &json!({ "type": "battery", "pct": 9, "charging": true }));
         assert_eq!(b.link_battery_warned["p"], 0);
+    }
+
+    #[test]
+    fn phone_notifications_and_clipboard() {
+        let mut b = brain();
+        b.set_link_enabled(true);
+        pair(&mut b, "phone");
+        pair(&mut b, "tab");
+        b.link_connection("phone", true);
+        b.link_connection("tab", true);
+        b.link_outbox.clear();
+
+        b.link_message("phone", &json!({ "type": "notif", "key": "0|com.whatsapp|1", "appName": "WhatsApp", "title": "Rahul", "text": "kal milte hai" }));
+        let PhoneNote::Show { id, title, body } = b.phone_notes.remove(0) else { panic!("expected a notification") };
+        assert_eq!((title.as_str(), body.as_str()), ("Rahul · WhatsApp", "kal milte hai"));
+        b.link_message("phone", &json!({ "type": "notif_removed", "key": "0|com.whatsapp|1" }));
+        assert_eq!(b.phone_notes.pop(), Some(PhoneNote::Withdraw { id }));
+        b.link_message("phone", &json!({ "type": "notif", "key": "x", "title": "", "text": "" }));
+        assert!(b.phone_notes.is_empty());
+
+        // Phone → PC clipboard, passed on to the tablet only.
+        b.link_message("phone", &json!({ "type": "clip", "text": "hello" }));
+        assert_eq!(b.clip_out.take().as_deref(), Some("hello"));
+        let sent: Vec<_> = b.link_outbox.drain(..).map(|(d, _)| d).collect();
+        assert_eq!(sent, vec!["tab".to_string()]);
+        // The PC clipboard watcher then sees the same text: no echo.
+        b.link_pc_clipboard("hello", true);
+        assert!(b.link_outbox.is_empty());
+        // Copied on the PC: both devices get it.
+        b.link_pc_clipboard("from pc", true);
+        assert_eq!(b.link_outbox.len(), 2);
+        // Switched off: nothing moves.
+        b.settings.set("linkClipboard", "false");
+        b.link_outbox.clear();
+        b.link_pc_clipboard("secret", true);
+        assert!(b.link_outbox.is_empty());
     }
 
     #[test]

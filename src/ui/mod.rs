@@ -50,6 +50,7 @@ pub struct Ctx {
     link_error: RefCell<String>,
     link_seen_rev: Cell<u64>,
     link_sent_key: RefCell<String>,
+    clip_watch: RefCell<Option<std::process::Child>>,
     probes: RefCell<Vec<gtk::Window>>,
     probe_retire: Cell<Option<glib::SourceId>>,
     area: Cell<(i32, i32)>,
@@ -119,6 +120,7 @@ impl Ctx {
             link_error: RefCell::new(String::new()),
             link_seen_rev: Cell::new(u64::MAX),
             link_sent_key: RefCell::new(String::new()),
+            clip_watch: RefCell::new(None),
             probes: RefCell::new(Vec::new()),
             probe_retire: Cell::new(None),
             area: Cell::new((0, 0)),
@@ -325,6 +327,18 @@ impl Ctx {
             let b = self.brain.borrow();
             b.link_enabled() && !b.shutting_down
         };
+        let want_clip = enabled && self.brain.borrow().flag("linkClipboard", true);
+        if want_clip != self.clip_watch.borrow().is_some() {
+            if want_clip {
+                match self.start_clip_watch() {
+                    Ok(child) => *self.clip_watch.borrow_mut() = Some(child),
+                    Err(e) => eprintln!("momo: link: clipboard: {e}"),
+                }
+            } else if let Some(mut child) = self.clip_watch.borrow_mut().take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
         if !enabled {
             if self.link.borrow_mut().take().is_some() {
                 self.link_sent_key.borrow_mut().clear();
@@ -391,6 +405,56 @@ impl Ctx {
         Ok(())
     }
 
+    /// Watches the Wayland clipboard (wl-paste, which needs no focus) and
+    /// hands each new text to the brain, which shares it with devices.
+    fn start_clip_watch(self: &Rc<Self>) -> std::io::Result<std::process::Child> {
+        use std::io::BufRead;
+        // Each change: skip what password managers mark as secret, else the
+        // text followed by a NUL as separator.
+        let script = "if wl-paste --list-types 2>/dev/null | grep -q -e passwordManagerHint -e x-kde-passwordManager; \
+                      then cat >/dev/null; else cat; printf '\\0'; fi";
+        let mut child = std::process::Command::new("wl-paste")
+            .args(["--type", "text", "--watch", "sh", "-c", script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+        let stdout = child.stdout.take().expect("piped");
+        let (tx, rx) = async_channel::unbounded::<String>();
+        std::thread::spawn(move || {
+            let mut reader = std::io::BufReader::new(stdout);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.read_until(0, &mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if buf.last() == Some(&0) {
+                            buf.pop();
+                        }
+                        if let Ok(text) = String::from_utf8(buf.clone()) {
+                            if tx.send_blocking(text).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        let weak = Rc::downgrade(self);
+        let started = std::time::Instant::now();
+        glib::spawn_future_local(async move {
+            while let Ok(text) = rx.recv().await {
+                let Some(ctx) = weak.upgrade() else { break };
+                // wl-paste reports the current clipboard right away: remember
+                // it, but don't push old copies to the devices.
+                let announce = started.elapsed() > std::time::Duration::from_millis(1500);
+                ctx.act(move |b| b.link_pc_clipboard(&text, announce));
+            }
+        });
+        Ok(child)
+    }
+
     /// The pairing link for the QR code, while a pairing window is open.
     pub fn link_pairing_uri(&self) -> Option<String> {
         let code = self.brain.borrow().link_pairing.as_ref().map(|(c, _)| c.clone())?;
@@ -414,6 +478,20 @@ impl Ctx {
             let mut b = self.brain.borrow_mut();
             let sounds: Vec<_> = b.sounds.drain(..).collect();
             let notes: Vec<_> = b.notifications.drain(..).collect();
+            let phone_notes = std::mem::take(&mut b.phone_notes);
+            if let Some(text) = b.clip_out.take() {
+                set_clipboard(text);
+            }
+            for note in phone_notes {
+                match note {
+                    crate::brain::link::PhoneNote::Show { id, title, body } => {
+                        let n = gio::Notification::new(&title);
+                        n.set_body(Some(&body));
+                        self.app.send_notification(Some(&id), &n);
+                    }
+                    crate::brain::link::PhoneNote::Withdraw { id } => self.app.withdraw_notification(&id),
+                }
+            }
             let idle_ms = (b.flag("awayDetectionEnabled", true) && !b.shutting_down)
                 .then(|| (b.away_minutes() * 60_000) as u32);
             let battery_on = b.flag("batteryWarningsEnabled", true) && !b.shutting_down;
@@ -554,6 +632,10 @@ impl Ctx {
         self.idle.borrow_mut().take();
         self.battery.borrow_mut().take();
         self.link.borrow_mut().take();
+        if let Some(mut child) = self.clip_watch.borrow_mut().take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         if let Ok(mut b) = self.brain.try_borrow_mut() {
             b.save_position();
             b.settings.set("lastSessionTimestampMs", crate::clock::now_ms().to_string());
@@ -590,3 +672,23 @@ pub fn initial_panel_position(ctx: &Ctx, saved: (i64, i64), size: (i32, i32), dx
     )
 }
 
+/// Puts text on the Wayland clipboard with wl-copy (which keeps serving it).
+fn set_clipboard(text: String) {
+    std::thread::spawn(move || {
+        use std::io::Write;
+        let child = std::process::Command::new("wl-copy")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        match child {
+            Ok(mut child) => {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+                let _ = child.wait();
+            }
+            Err(e) => eprintln!("momo: link: wl-copy: {e}"),
+        }
+    });
+}

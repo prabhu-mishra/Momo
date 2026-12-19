@@ -21,6 +21,8 @@ pub struct DevicesPage {
     qr_modules: Rc<RefCell<Vec<Vec<bool>>>>,
     countdown: gtk::Label,
     device_alerts: gtk::Switch,
+    /// Settings flags shown as switches: (key, default, switch).
+    flags: Vec<(&'static str, bool, gtk::Switch)>,
     updating: Rc<Cell<bool>>,
     seen: Cell<u64>,
     seen_uri: RefCell<String>,
@@ -136,6 +138,24 @@ impl DevicesPage {
             "A low phone battery or an incoming call shows up as a bubble. Each device chooses what it sends.",
             &device_alerts,
         ));
+        let mut flags = Vec::new();
+        for (key, title, detail) in [
+            (
+                "linkNotifications",
+                "Phone notifications on the PC",
+                "Notifications from the apps you pick in Momo Link show up on the desktop, and go away when you clear them on the phone.",
+            ),
+            ("linkNotificationBubbles", "Momo reads them out", "Momo also shows each one in a short bubble."),
+            (
+                "linkClipboard",
+                "Share the clipboard",
+                "Text you copy on the PC goes to your devices, and text sent from a device lands on the PC clipboard. Passwords from password managers are never sent.",
+            ),
+        ] {
+            let sw = gtk::Switch::new();
+            from.append(&row(title, detail, &sw));
+            flags.push((key, true, sw));
+        }
         root.append(&from);
 
         let page = Rc::new(DevicesPage {
@@ -149,6 +169,7 @@ impl DevicesPage {
             qr_modules,
             countdown,
             device_alerts,
+            flags,
             updating: Rc::new(Cell::new(false)),
             seen: Cell::new(u64::MAX),
             seen_uri: RefCell::new(String::new()),
@@ -178,6 +199,20 @@ impl DevicesPage {
                 let on = s.is_active();
                 if let Some(ctx) = w.upgrade() {
                     ctx.act(move |b| b.settings.set_bool("linkDeviceAlerts", on));
+                }
+            });
+        }
+        for (key, _, sw) in &page.flags {
+            let guard = page.updating.clone();
+            let w = Rc::downgrade(ctx);
+            let key = *key;
+            sw.connect_active_notify(move |s| {
+                if guard.get() {
+                    return;
+                }
+                let on = s.is_active();
+                if let Some(ctx) = w.upgrade() {
+                    ctx.act(move |b| b.settings.set_bool(key, on));
                 }
             });
         }
@@ -268,6 +303,12 @@ impl DevicesPage {
         self.updating.set(true);
         self.allow.set_active(enabled);
         self.device_alerts.set_active(device_alerts);
+        {
+            let b = ctx.brain.borrow();
+            for (key, default, sw) in &self.flags {
+                sw.set_active(b.flag(key, *default));
+            }
+        }
         self.updating.set(false);
 
         let error = ctx.link_error();

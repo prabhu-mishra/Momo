@@ -343,6 +343,11 @@ pub struct Brain {
     pub calendar_rev: u64,
     /// Momo Link: (device id, JSON) waiting to be sent; drained by the UI.
     pub link_outbox: Vec<(String, String)>,
+    /// Phone notifications to show or withdraw on the desktop.
+    pub phone_notes: Vec<link::PhoneNote>,
+    /// Text a device copied, to put on the PC clipboard.
+    pub clip_out: Option<String>,
+    link_last_clip: String,
     pub link_online: std::collections::HashSet<String>,
     /// Pairing code and when it stops working (epoch ms).
     pub link_pairing: Option<(String, i64)>,
@@ -496,6 +501,9 @@ impl Brain {
             calendar_manual: false,
             calendar_rev: 0,
             link_outbox: Vec::new(),
+            phone_notes: Vec::new(),
+            clip_out: None,
+            link_last_clip: String::new(),
             link_online: Default::default(),
             link_pairing: None,
             link_rev: 0,

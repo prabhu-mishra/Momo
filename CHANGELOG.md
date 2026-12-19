@@ -2,6 +2,12 @@
 
 Notable changes included in the first public preview are recorded here.
 
+## Unreleased — Momo Link notifications and clipboard
+
+- **Phone notifications on the PC:** pick apps in Momo Link and their notifications show up as desktop notifications, plus a short Momo bubble. A notification cleared on the phone goes away on the PC too.
+- **Shared clipboard:** text copied on the PC lands on your devices. A device sends its clipboard with the "Send clipboard" Quick Settings tile, the button on the Momo Link notification, or Share → Send to PC, and Momo passes it on to your other devices. Copies that password managers mark as secret are never sent.
+- Switches for both in Settings → Devices and in the app.
+
 ## v0.5.0 — Momo Link (PC side)
 
 - **Momo Link server** for the upcoming Android app. Settings → Devices (new tab) or `momo link pair` pairs a phone or tablet with a QR code that works once and expires in 5 minutes. Several devices can be paired at once.

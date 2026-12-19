@@ -62,16 +62,26 @@ class LinkService : LifecycleService() {
 
         /** Sends now when connected, otherwise queues it for the next connection. */
         fun send(context: Context, text: String) = start(context, ACTION_SEND, text)
+
+        @Volatile private var instance: LinkService? = null
+
+        /** For things only worth sending live (phone notifications): never queued. */
+        fun sendIfOnline(text: String): Boolean {
+            val svc = instance ?: return false
+            if (!svc.online) return false
+            svc.main.post { if (svc.online) svc.ws?.send(text) }
+            return true
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var ws: WebSocket? = null
+    @Volatile private var ws: WebSocket? = null
     private var client: OkHttpClient? = null
     private var hostIndex = 0
     private var backoffMs = 1000L
     private var pairing: PairInfo? = null
     private val queue = ArrayDeque<String>()
-    private var online = false
+    @Volatile private var online = false
     private var lastBattery = -100
     private var lastPlugged: Boolean? = null
     private var dndApplied = false
@@ -85,6 +95,7 @@ class LinkService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         Link.init(this)
         startInForeground("Connecting to Momo…")
         val cm = getSystemService(ConnectivityManager::class.java)
@@ -128,6 +139,7 @@ class LinkService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        instance = null
         stopping = true
         main.removeCallbacksAndMessages(null)
         ws?.close(1000, "bye")
@@ -154,6 +166,7 @@ class LinkService : LifecycleService() {
             .setContentTitle("Momo Link")
             .setContentText(text)
             .setContentIntent(open)
+            .addAction(0, "Send clipboard", Clip.sendIntent(this))
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -321,6 +334,7 @@ class LinkService : LifecycleService() {
                 o.optString("taskId").takeIf { it.isNotEmpty() && it != "null" },
             )
             "prefs" -> Link.alerts = o.optString("alerts", Link.alerts)
+            "clip" -> Clip.receive(this, o.optString("text"))
             "result" -> Link.say(o.optString("message"))
         }
     }
