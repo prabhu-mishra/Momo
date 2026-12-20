@@ -43,6 +43,11 @@ mkdir -p "$DATA/assets.new"
 cp -r assets/expressions assets/sounds "$DATA/assets.new/"
 mkdir -p "$DATA/assets.new/walk"
 cp -r assets/walk/frames "$DATA/assets.new/walk/"
+# Optional chibi art set (any subset of its pictures).
+if [ -d assets/chibi ] && ls assets/chibi/*/*.png >/dev/null 2>&1; then
+  cp -r assets/chibi "$DATA/assets.new/"
+  find "$DATA/assets.new/chibi" -type f ! -name '*.png' -delete
+fi
 # Optional extra poses (only the pictures that exist).
 if ls assets/poses/*.png >/dev/null 2>&1; then
   mkdir -p "$DATA/assets.new/poses"

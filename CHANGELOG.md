@@ -5,6 +5,8 @@ Notable changes included in the first public preview are recorded here.
 ## Unreleased — Momo Link notifications and clipboard
 
 - **Cute effects on the desktop:** hearts and a squish on a headpat, sparkles when Momo is happy, an anger mark when she pouts, and a "?" when she's curious. No CPU is used while nothing plays, and Reduced Motion turns them off.
+- **Ready for new art:** a chibi art set (`assets/chibi/`), three-step blinks (`blink-half.png`, `blink-closed.png`) and a moving mouth while Momo talks (`talk-1.png`, `talk-2.png`). Each works as soon as its picture is installed; `assets/chibi/README.md` has the rules and prompts.
+- **`momo --say TEXT`:** Momo says TEXT in a speech bubble, handy at the end of a script (`make && momo --say "Build done!"`).
 - **Big head when small:** below 100% size Momo's head is drawn bigger (up to 1.35× at 60%), chibi style, so her face stays easy to see.
 - **Livelier blinking:** blinks last a little longer, come at random 2–6 s gaps, and are sometimes a quick double blink.
 - **Extra poses, ready for art:** wave, wink, sit (during focus), fan (hot PC), alarm, deep sleep (away) and think (Quick Add). Each appears once its picture is in `assets/poses/`; `assets/poses/README.md` has the picture rules and prompts.

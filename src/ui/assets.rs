@@ -46,6 +46,10 @@ pub enum Art {
     Affectionate,
     Walk(u8),
     Pose(crate::brain::pose::Pose),
+    /// Eyes half closed, between open and closed in a blink.
+    BlinkHalf,
+    /// Idle face talking: 0 = mouth a little open, 1 = open.
+    Talk(u8),
 }
 
 impl Art {
@@ -60,7 +64,14 @@ impl Art {
             Art::Affectionate => "expressions/affectionate.png".into(),
             Art::Walk(i) => format!("walk/frames/frame_{:02}.png", i % 8),
             Art::Pose(p) => format!("poses/{}.png", p.file()),
+            Art::BlinkHalf => "expressions/blink-half.png".into(),
+            Art::Talk(i) => format!("expressions/talk-{}.png", i % 2 + 1),
         }
+    }
+
+    /// Pictures that may be missing; Momo falls back to other art.
+    fn optional(self) -> bool {
+        matches!(self, Art::Pose(_) | Art::BlinkHalf | Art::Talk(_))
     }
 }
 
@@ -79,11 +90,12 @@ pub struct ArtCache {
     /// Device pixels per art-box unit the cache was built for.
     density: RefCell<f64>,
     images: RefCell<HashMap<Art, Option<std::rc::Rc<Scaled>>>>,
+    chibi: std::cell::OnceCell<bool>,
 }
 
 impl ArtCache {
     pub fn new(dir: &Path) -> Self {
-        ArtCache { dir: dir.to_path_buf(), density: RefCell::new(0.0), images: RefCell::new(HashMap::new()) }
+        ArtCache { dir: dir.to_path_buf(), density: RefCell::new(0.0), images: RefCell::new(HashMap::new()), chibi: std::cell::OnceCell::new() }
     }
 
 
@@ -105,8 +117,8 @@ impl ArtCache {
         if let Some(entry) = self.images.borrow().get(&art) {
             return entry.clone();
         }
-        // Poses are optional pictures: a missing one is not an error.
-        if matches!(art, Art::Pose(_)) && !self.dir.join(art.rel_path()).is_file() {
+        // Optional pictures: a missing one is not an error.
+        if art.optional() && self.path(art).is_none() {
             self.images.borrow_mut().insert(art, None);
             return None;
         }
@@ -118,9 +130,30 @@ impl ArtCache {
         loaded
     }
 
+    /// The chibi art set (assets/chibi/) wins over the regular art, file by
+    /// file; a closed-eyes blink-closed.png wins over idle-blink.png.
+    fn path(&self, art: Art) -> Option<PathBuf> {
+        let mut rels = vec![art.rel_path()];
+        if art == Art::Blink {
+            rels.insert(0, "expressions/blink-closed.png".into());
+        }
+        for rel in &rels {
+            let chibi = self.dir.join("chibi").join(rel);
+            if chibi.is_file() {
+                return Some(chibi);
+            }
+        }
+        rels.iter().map(|r| self.dir.join(r)).find(|p| p.is_file())
+    }
+
+    /// True when the chibi art set is installed (then no big-head trick).
+    pub fn chibi(&self) -> bool {
+        *self.chibi.get_or_init(|| self.dir.join("chibi/expressions/idle.png").is_file())
+    }
+
     fn load(&self, art: Art) -> Option<Scaled> {
         let density = (*self.density.borrow()).max(0.25);
-        let mut file = File::open(self.dir.join(art.rel_path())).ok()?;
+        let mut file = File::open(self.path(art)?).ok()?;
         let source = ImageSurface::create_from_png(&mut file).ok()?;
         let (sw, sh) = (source.width() as f64, source.height() as f64);
         if sw <= 0.0 || sh <= 0.0 {

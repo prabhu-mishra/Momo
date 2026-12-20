@@ -1536,6 +1536,14 @@ impl Brain {
 
     // ---- shell: bubble arbitration --------------------------------------------------
 
+    /// Says something from outside (momo --say), e.g. when a build is done.
+    pub fn say(&mut self, text: &str) {
+        let text: String = text.trim().chars().take(200).collect();
+        if !text.is_empty() {
+            self.show_interaction("", &text, 3, None, (2500 + 60 * text.chars().count() as u64).min(9000), true, true);
+        }
+    }
+
     fn show_interaction(
         &mut self,
         title: &str,

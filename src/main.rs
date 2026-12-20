@@ -47,6 +47,7 @@ fn print_help() {
          --timer                Start, pause or resume the timer\n  \
          --alarm TIME [LABEL]   Set a one-off alarm, e.g. --alarm 7:30 Gym\n  \
          --stop-alarm, --snooze Stop or snooze a ringing alarm\n  \
+         --say TEXT             Momo says TEXT in a speech bubble\n  \
          --react EXPRESSION     headpat, happy, pout, curious, sleepy or idle\n  \
          --import-ics SOURCE    Follow a calendar: an .ics file or an http(s)/webcal link\n  \
          --sync-calendars       Re-read every calendar now\n  \
@@ -122,6 +123,15 @@ fn main() -> glib::ExitCode {
                     return glib::ExitCode::FAILURE;
                 }
                 forwarded.extend(["--alarm".into(), rest.join(" ")]);
+            }
+            "--say" => {
+                let rest: Vec<String> = args.by_ref().collect();
+                let text = rest.join(" ");
+                if text.trim().is_empty() {
+                    eprintln!("momo: --say needs some text, e.g. --say Build done!");
+                    return glib::ExitCode::FAILURE;
+                }
+                forwarded.extend(["--say".into(), text]);
             }
             "--react" => match args.next() {
                 Some(e) if crate::brain::Expr::from_key(&e).is_some_and(|e| e != crate::brain::Expr::Blink) => {
@@ -268,6 +278,10 @@ fn main() -> glib::ExitCode {
                                 code = glib::ExitCode::FAILURE;
                             }
                         }
+                    }
+                    "--say" => {
+                        let text = rest.next().cloned().unwrap_or_default();
+                        ctx.act(move |b| b.say(&text));
                     }
                     "--react" => {
                         if let Some(e) = rest.next().and_then(|k| crate::brain::Expr::from_key(k)) {

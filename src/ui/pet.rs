@@ -37,6 +37,9 @@ pub struct Visual {
     pub speed: f64,
     pub reaction_id: u64,
     pub pose: Option<crate::brain::pose::Pose>,
+    /// Changes each time a new bubble shows (0 = none); Momo moves her mouth.
+    pub talk: u64,
+    pub talk_len: u32,
 }
 
 impl Visual {
@@ -54,6 +57,8 @@ impl Visual {
             speed: b.walking_speed(),
             reaction_id: b.reaction_id,
             pose: b.pose(),
+            talk: talk_key(b),
+            talk_len: b.bubble.subtitle.chars().count().max(b.bubble.title.chars().count()) as u32,
         }
     }
     fn idle_bob(&self) -> bool {
@@ -124,6 +129,9 @@ struct Anim {
     epoch: Instant,
     /// The squash-and-stretch on a headpat.
     squish_start: Option<Instant>,
+    blink_start: Option<Instant>,
+    talk_start: Option<Instant>,
+    talk_ms: f64,
     particles: Vec<Particle>,
     seed: u64,
     bounce_start: Option<Instant>,
@@ -225,6 +233,9 @@ impl PetView {
             anim: RefCell::new(Anim {
                 epoch: Instant::now(),
                 squish_start: None,
+                blink_start: None,
+                talk_start: None,
+                talk_ms: 0.0,
                 particles: Vec::new(),
                 seed: 0x9E37_79B9_7F4A_7C15 ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1,
                 bounce_start: None,
@@ -456,6 +467,15 @@ impl PetView {
                 a.scale_to = target;
                 a.scale_start = if visual.reduced { None } else { Some(Instant::now()) };
             }
+            if visual.expr == Expr::Blink && !prev.is_some_and(|p| p.expr == Expr::Blink) {
+                a.blink_start = Some(Instant::now());
+            }
+            if visual.talk == 0 || visual.reduced {
+                a.talk_start = None;
+            } else if prev.is_none_or(|p| p.talk != visual.talk) {
+                a.talk_start = Some(Instant::now());
+                a.talk_ms = (visual.talk_len as f64 * 55.0).clamp(700.0, 2600.0);
+            }
             if visual.walk && !prev.is_some_and(|p| p.walk) {
                 a.walk_start = Instant::now();
             }
@@ -569,6 +589,51 @@ impl PetView {
         }
     }
 
+    /// Blink in three steps (half, closed, half) and a moving mouth while a
+    /// new bubble shows, when those pictures exist.
+    fn face_frame(ctx: &Ctx, a: &Anim, v: &Visual, art: Art) -> Art {
+        if v.walk_art() || v.dragging {
+            return art;
+        }
+        if art == Art::Blink && ctx.art.get(Art::BlinkHalf).is_some() {
+            let t = a.blink_start.map_or(999.0, |s| s.elapsed().as_secs_f64() * 1000.0);
+            return if (55.0..125.0).contains(&t) { Art::Blink } else { Art::BlinkHalf };
+        }
+        if art == Art::Idle {
+            if let Some(start) = a.talk_start {
+                let t = start.elapsed().as_secs_f64() * 1000.0;
+                if t < a.talk_ms {
+                    // closed, a little open, open, a little open… at ~11 fps
+                    let step = (t / 90.0) as u64 % 4;
+                    let frame = match step {
+                        1 | 3 => Some(Art::Talk(0)),
+                        2 => Some(Art::Talk(1)),
+                        _ => None,
+                    };
+                    if let Some(f) = frame {
+                        if ctx.art.get(f).is_some() {
+                            return f;
+                        }
+                    }
+                }
+            }
+        }
+        art
+    }
+
+    fn mouth_or_eyes_moving(&self, ctx: &Ctx, a: &Anim, v: &Visual) -> bool {
+        if v.reduced || v.walk_art() {
+            return false;
+        }
+        let blinking = v.expr == Expr::Blink
+            && a.blink_start.is_some_and(|s| s.elapsed().as_millis() < 200)
+            && ctx.art.get(Art::BlinkHalf).is_some();
+        let talking = matches!(v.expr, Expr::Idle | Expr::Blink)
+            && a.talk_start.is_some_and(|s| s.elapsed().as_secs_f64() * 1000.0 < a.talk_ms + 100.0)
+            && ctx.art.get(Art::Talk(0)).is_some();
+        blinking || talking
+    }
+
     fn wanted_drive(&self, ctx: &Ctx) -> Drive {
         let Some(v) = self.visual.get() else { return Drive::Still };
         let a = self.anim.borrow();
@@ -578,7 +643,7 @@ impl PetView {
         let squishing = a.squish_start.is_some_and(|s| s.elapsed().as_millis() < 540);
         if bouncing || scaling || travelling || squishing || Self::effects_alive(&a) || v.walk_art() {
             Drive::Fast
-        } else if v.glyphs_animate() {
+        } else if v.glyphs_animate() || self.mouth_or_eyes_moving(ctx, &a, &v) {
             Drive::Medium
         } else if v.idle_bob() {
             Drive::Slow
@@ -669,7 +734,8 @@ impl PetView {
             let bouncing = a.bounce_start.is_some_and(|s| s.elapsed().as_millis() < 1400);
             let scaling = a.scale_start.is_some_and(|s| s.elapsed().as_millis() < 220);
             let squishing = a.squish_start.is_some_and(|s| s.elapsed().as_millis() < 560);
-            let art = bouncing || scaling || squishing || v.is_some_and(|v| v.walk_art() || v.idle_bob());
+            let face = v.is_some_and(|v| self.mouth_or_eyes_moving(ctx, &a, &v));
+            let art = bouncing || scaling || squishing || face || v.is_some_and(|v| v.walk_art() || v.idle_bob());
             // One more fx frame after the last particle ends clears it away.
             let fx = v.is_some_and(|v| v.glyphs_animate()) || scaling || !a.particles.is_empty();
             (art, fx)
@@ -772,6 +838,7 @@ impl PetView {
                 Expr::Headpat => Art::Affectionate,
             }
         };
+        let expr_art = Self::face_frame(ctx, &a, &v, expr_art);
         // A pose replaces the expression art when its picture exists.
         let art = match v.pose {
             Some(p) if !v.walk_art() && ctx.art.get(Art::Pose(p)).is_some() => Art::Pose(p),
@@ -801,7 +868,7 @@ impl PetView {
                 }
                 cr.restore().ok();
             };
-            let k = head_boost(s);
+            let k = if ctx.art.chibi() { 1.0 } else { head_boost(s) };
             // Leave room above the bigger head: shrink a little about the feet.
             let fit = 1.0 - (k - 1.0) * 0.18;
             cr.translate(ART_W / 2.0, ART_H);
@@ -1266,4 +1333,16 @@ const NECK: f64 = 0.43;
 fn head_boost(scale: f64) -> f64 {
     let t = ((1.0 - scale) / 0.4).clamp(0.0, 1.0);
     1.0 + 0.35 * t
+}
+
+/// A number that changes with each new spoken bubble (0 = nothing to say).
+fn talk_key(b: &Brain) -> u64 {
+    if !b.bubble_active() || b.bubble.now_playing {
+        return 0;
+    }
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    b.bubble.title.hash(&mut h);
+    b.bubble.subtitle.hash(&mut h);
+    h.finish() | 1
 }
