@@ -5,6 +5,8 @@ Notable changes included in the first public preview are recorded here.
 ## Unreleased — Momo Link notifications and clipboard
 
 - **Cute effects on the desktop:** hearts and a squish on a headpat, sparkles when Momo is happy, an anger mark when she pouts, and a "?" when she's curious. No CPU is used while nothing plays, and Reduced Motion turns them off.
+- **Big head when small:** below 100% size Momo's head is drawn bigger (up to 1.35× at 60%), chibi style, so her face stays easy to see.
+- **Livelier blinking:** blinks last a little longer, come at random 2–6 s gaps, and are sometimes a quick double blink.
 - **Extra poses, ready for art:** wave, wink, sit (during focus), fan (hot PC), alarm, deep sleep (away) and think (Quick Add). Each appears once its picture is in `assets/poses/`; `assets/poses/README.md` has the picture rules and prompts.
 - **Alarms:** a live clock and alarms that ring once or on chosen weekdays (right-click → Alarms, `momo --open alarms`, `momo --alarm 7:30 Gym`). A ringing alarm shows Snooze and Stop, chimes until answered, and also notifies your desktop and Momo Link devices. `momo --stop-alarm` and `momo --snooze` work from a keybind.
 - **PC health:** a card with CPU, memory, temperature, disk, fans and uptime (right-click → PC Health, or `momo --open health`). Momo speaks up when the PC runs hot or memory or the disk is nearly full. Settings → Care → PC health switches it off.

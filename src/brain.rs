@@ -861,7 +861,8 @@ impl Brain {
             }
             T::Inactivity => self.enter_automatic_sleepy(),
             T::AutoBlink => {
-                self.next_blink_delay = rand_ms(3000, 3000);
+                // Now and then a quick double blink, like a person.
+                self.next_blink_delay = if fastrand::u8(0..5) == 0 { 150 } else { rand_ms(2200, 4300) };
                 self.start_blink();
                 if self.expression == Expr::Idle && self.blinking_allowed() {
                     self.timers.start(T::AutoBlink, self.next_blink_delay);
@@ -995,7 +996,7 @@ impl Brain {
             return;
         }
         self.expression = Expr::Blink;
-        self.timers.start(T::BlinkReset, 130);
+        self.timers.start(T::BlinkReset, 170);
     }
 
     fn finish_blink(&mut self) {

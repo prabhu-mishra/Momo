@@ -787,15 +787,45 @@ impl PetView {
                 cr.translate(ART_W, 0.0);
                 cr.scale(-1.0, 1.0);
             }
-            cr.translate(img.x, img.y);
-            let sx = img.w / img.surface.width() as f64;
-            let sy = img.h / img.surface.height() as f64;
-            cr.scale(sx, sy);
-            if cr.set_source_surface(&img.surface, 0.0, 0.0).is_ok() {
-                let m = cr.matrix();
-                let identity = (m.xx() - 1.0).abs() < 0.01 && (m.yy() - 1.0).abs() < 0.01;
-                cr.source().set_filter(if identity { cairo::Filter::Fast } else { cairo::Filter::Good });
-                let _ = cr.paint();
+            let paint = |cr: &cairo::Context| {
+                cr.save().ok();
+                cr.translate(img.x, img.y);
+                let sx = img.w / img.surface.width() as f64;
+                let sy = img.h / img.surface.height() as f64;
+                cr.scale(sx, sy);
+                if cr.set_source_surface(&img.surface, 0.0, 0.0).is_ok() {
+                    let m = cr.matrix();
+                    let identity = (m.xx() - 1.0).abs() < 0.01 && (m.yy() - 1.0).abs() < 0.01;
+                    cr.source().set_filter(if identity { cairo::Filter::Fast } else { cairo::Filter::Good });
+                    let _ = cr.paint();
+                }
+                cr.restore().ok();
+            };
+            let k = head_boost(s);
+            // Leave room above the bigger head: shrink a little about the feet.
+            let fit = 1.0 - (k - 1.0) * 0.18;
+            cr.translate(ART_W / 2.0, ART_H);
+            cr.scale(fit, fit);
+            cr.translate(-ART_W / 2.0, -ART_H);
+            paint(cr);
+            // Big head when small: the head is drawn again, larger, about the
+            // neck, fading out below the chin so the join doesn't show.
+            if k > 1.001 {
+                let neck = img.y + img.h * NECK;
+                let cx = img.x + img.w / 2.0;
+                cr.push_group();
+                cr.translate(cx, neck);
+                cr.scale(k, k);
+                cr.translate(-cx, -neck);
+                paint(cr);
+                cr.translate(cx, neck);
+                cr.scale(1.0 / k, 1.0 / k);
+                cr.translate(-cx, -neck);
+                let _ = cr.pop_group_to_source();
+                let fade = cairo::LinearGradient::new(0.0, neck - img.h * 0.02, 0.0, neck + img.h * 0.07);
+                fade.add_color_stop_rgba(0.0, 0.0, 0.0, 0.0, 1.0);
+                fade.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0);
+                let _ = cr.mask(&fade);
             }
             cr.restore().ok();
         }
@@ -1226,4 +1256,14 @@ fn anger_path(cr: &cairo::Context, r: f64) {
         cr.new_sub_path();
         cr.arc(cx, cy, r * 0.72, a0, a1);
     }
+}
+
+/// Where the neck sits in every picture, as a fraction of its height.
+const NECK: f64 = 0.43;
+
+/// How much bigger the head is drawn at a given size, so a small Momo still
+/// shows her face: normal from 100% up, 1.35× at the smallest (60%).
+fn head_boost(scale: f64) -> f64 {
+    let t = ((1.0 - scale) / 0.4).clamp(0.0, 1.0);
+    1.0 + 0.35 * t
 }
