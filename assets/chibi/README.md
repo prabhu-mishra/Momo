@@ -4,6 +4,11 @@ Optional pictures that make Momo cuter and more alive. Add any of them and
 run `scripts/install.sh`; Momo uses each one as soon as it's installed. A
 picture that isn't there falls back to the regular art.
 
+The regular blink and talk frames are already made: `scripts/paint_face_frames.py`
+paints them onto `idle.png` (it needs only numpy and ffmpeg). Run it again
+on a chibi `idle.png` with your own eye and mouth positions to make chibi
+ones.
+
 ## What goes where
 
 | File | What it does |
